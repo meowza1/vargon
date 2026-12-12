@@ -29,9 +29,9 @@ local Library = {
         ["Background"]     = Color3.fromRGB(22, 22, 22),
         ["Window"]         = Color3.fromRGB(30, 30, 30),
         ["Hover"]          = Color3.fromRGB(42, 42, 42),
-        ["Border"]         = Color3.fromRGB(51, 51, 51),
-        ["Outline"]        = Color3.fromRGB(44, 44, 44),
-        ["Button Outline"] = Color3.fromRGB(58, 58, 58),
+        ["Border"]         = Color3.fromRGB(64, 64, 64),
+        ["Outline"]        = Color3.fromRGB(56, 56, 56),
+        ["Button Outline"] = Color3.fromRGB(70, 70, 70),
         ["Text"]           = Color3.fromRGB(201, 201, 201),
         ["Dim Text"]       = Color3.fromRGB(154, 154, 154),
         ["Inactive Text"]  = Color3.fromRGB(111, 111, 111),
@@ -86,6 +86,7 @@ local function new(cls, props)
             o.TextStrokeTransparency = 1
             o.BackgroundTransparency = o:IsA("TextButton") and 1 or 0
             o.Text = ""
+            if o:IsA("TextLabel") or o:IsA("TextButton") then o.RichText = true end
             if o:IsA("GuiButton") then o.AutoButtonColor = false end
         end
     end
@@ -340,10 +341,11 @@ function Library:KeybindList(params)
         for _, e in ipairs(kl.Entries) do
             local row = new("Frame", { Parent = body, Size = UDim2.new(1, 0, 0, 13), BackgroundTransparency = 1, LayoutOrder = nextOrder() })
             local n = new("TextLabel", { Parent = row, Size = UDim2.new(0.65, 0, 1, 0), BackgroundTransparency = 1,
+                TextColor3 = Theme.Text,
                 TextXAlignment = Enum.TextXAlignment.Left, Text = e.Name })
             themed(function() n.TextColor3 = Theme.Text end)
             local k = new("TextLabel", { Parent = row, Position = UDim2.new(0.65, 0, 0, 0), Size = UDim2.new(0.35, 0, 1, 0),
-                BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right, Text = "[" .. (e.GetKey() or "None") .. "]" })
+                BackgroundTransparency = 1, TextColor3 = Theme["Dim Text"], TextXAlignment = Enum.TextXAlignment.Right, Text = "[" .. (e.GetKey() or "None") .. "]" })
             themed(function() k.TextColor3 = Theme["Dim Text"] end)
         end
     end
@@ -574,6 +576,7 @@ function Library:Toggle(params)
         label.TextColor3 = t.Value and Theme.Text or Theme["Dim Text"]
     end
     themed(paint)
+    connect(row.MouseButton1Click, function() t:Set(not t.Value) end)
     function t:Set(v)
         t.Value = v and true or false
         paint()
@@ -964,7 +967,7 @@ function Library:Page(params)
             AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
             ScrollBarThickness = 3, Active = true })
         themed(function() scroll.ScrollBarImageColor3 = Theme["Element Accent"] end)
-        pad(scroll, 4, 4, 4, 6)
+        pad(scroll, 5, 5, 5, 8)
         list(scroll, Enum.FillDirection.Vertical, 6)
         local colData = { Scroll = scroll, Holder = holder, Page = page, Index = i }
         page.Columns[i] = colData
@@ -1027,12 +1030,12 @@ function Library:Section(params)
         AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder() })
     themed(function() frame.BackgroundColor3 = Theme.Window end)
     stroke(frame, "Border", 1)
-    local title = new("TextLabel", { Parent = frame, Position = UDim2.fromOffset(7, 5), Size = UDim2.new(1, -14, 0, 12),
+    local title = new("TextLabel", { Parent = frame, Position = UDim2.fromOffset(9, 6), Size = UDim2.new(1, -18, 0, 12),
         BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Text = section.Name })
     themed(function() title.TextColor3 = Theme["Element Accent"] end)
-    local body = new("Frame", { Parent = frame, Position = UDim2.fromOffset(7, 20), Size = UDim2.new(1, -14, 0, 0),
+    local body = new("Frame", { Parent = frame, Position = UDim2.fromOffset(9, 22), Size = UDim2.new(1, -18, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
-    pad(body, 0, 0, 0, 6)
+    pad(body, 0, 0, 0, 8)
     list(body, Enum.FillDirection.Vertical, 5)
     section.Frame, section.Container = frame, body
     section.Items = { Section = frame, Content = body, Text = title }
@@ -1145,6 +1148,26 @@ function Library:InitWindow(winArg)
     menu:Toggle({ Name = "keybind list", Flag = "ui_keylist", Default = true,
         Callback = function(v) Library._keylistOn = v; if Library.KeyList then Library.KeyList:SetVisibility(v and win.IsOpen) end end })
     menu:Button({ Name = "unload", Callback = function() Library:Exit() end })
+    local themeSec = settings:Section({ Name = "theme", Side = 2 })
+    local function applyAccent(c)
+        Library:ChangeTheme("Accent", c)
+        Library:ChangeTheme("Element Accent", c:Lerp(Color3.fromRGB(255, 255, 255), 0.18))
+    end
+    local function applyBackground(c)
+        Library:ChangeTheme("Background", c)
+        Library:ChangeTheme("Window", c:Lerp(Color3.fromRGB(255, 255, 255), 0.05))
+    end
+    themeSec:Label({ Name = "accent" }):Colorpicker({ Flag = "ui_accent", Default = Theme.Accent,
+        Callback = function(c) applyAccent(c) end })
+    themeSec:Label({ Name = "background" }):Colorpicker({ Flag = "ui_background", Default = Theme.Background,
+        Callback = function(c) applyBackground(c) end })
+    themeSec:Label({ Name = "text" }):Colorpicker({ Flag = "ui_textcolor", Default = Theme.Text,
+        Callback = function(c) Library:ChangeTheme("Text", c) end })
+    themeSec:Button({ Name = "reset theme", Callback = function()
+        applyAccent(Color3.fromRGB(125, 140, 87))
+        applyBackground(Color3.fromRGB(22, 22, 22))
+        Library:ChangeTheme("Text", Color3.fromRGB(201, 201, 201))
+    end })
     return win
 end
 
