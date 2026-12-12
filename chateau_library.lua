@@ -53,17 +53,17 @@ Library = {
 
     Theme = {
         ["Background"]     = Color3.fromRGB(18, 18, 18),
-        ["Window"]         = Color3.fromRGB(20, 20, 20),
-        ["Hover"]          = Color3.fromRGB(32, 32, 32),
-        ["Border"]         = Color3.fromRGB(28, 28, 28),
-        ["Outline"]        = Color3.fromRGB(40, 40, 40),
-        ["Button Outline"] = Color3.fromRGB(55, 55, 55),
-        ["Text"]           = Color3.fromRGB(220, 220, 220),
-        ["Dim Text"]       = Color3.fromRGB(170, 170, 170),
+        ["Window"]         = Color3.fromRGB(26, 26, 26),
+        ["Hover"]          = Color3.fromRGB(34, 34, 34),
+        ["Border"]         = Color3.fromRGB(38, 38, 38),
+        ["Outline"]        = Color3.fromRGB(46, 46, 46),
+        ["Button Outline"] = Color3.fromRGB(52, 52, 52),
+        ["Text"]           = Color3.fromRGB(200, 200, 200),
+        ["Dim Text"]       = Color3.fromRGB(150, 150, 150),
         ["Inactive Text"]  = Color3.fromRGB(110, 110, 110),
         ["Option Text"]    = Color3.fromRGB(100, 100, 100),
-        ["Accent"]         = Color3.fromRGB(120, 132, 60),
-        ["Element Accent"] = Color3.fromRGB(150, 160, 85),
+        ["Accent"]         = Color3.fromRGB(110, 118, 66),
+        ["Element Accent"] = Color3.fromRGB(128, 136, 92),
     },
 
     Connections = { },
@@ -3341,11 +3341,11 @@ Library.Dropdown = function(Self, Params)
 
     local Box = New("TextButton", {
         Parent = Root,
-        Size = UDim2.new(1, 0, 0, 12),
-        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 15),
+        BackgroundTransparency = 0,
         LayoutOrder = 2,
     })
-    Themed(function() Box.BackgroundColor3 = Theme.Hover end)
+    Themed(function() Box.BackgroundColor3 = Theme.Window end)
     Outline(Box)
 
     local ValueLabel = New("TextLabel", {
@@ -3362,6 +3362,7 @@ Library.Dropdown = function(Self, Params)
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, 0, 0, 0),
         Size = UDim2.new(0, 20, 1, 0),
+        TextYAlignment = Enum.TextYAlignment.Center,
         Text = "+",
     })
 
@@ -3399,7 +3400,7 @@ Library.Dropdown = function(Self, Params)
     Dropdown.Holder = Dropdown.Items.OptionHolder
 
     Connect(Box.MouseEnter, function() Tween(Box, { BackgroundTransparency = 0 }) end)
-    Connect(Box.MouseLeave, function() Tween(Box, { BackgroundTransparency = 1 }) end)
+    Connect(Box.MouseLeave, function() end)
 
     local function OptionCount()
         local Count = 0
