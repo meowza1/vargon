@@ -33,7 +33,7 @@ ESP:Toggle({ Name = "hide dead players", Flag = "ch_hidedead", Default = true })
 ESP:Toggle({ Name = "hide while dead", Flag = "ch_hidewhiledead", Default = false })
 
 local Boxes = Visuals:Section({ Name = "boxes", Side = 1 })
-Boxes:Toggle({ Name = "box", Flag = "ch_box", Default = false })
+Boxes:Toggle({ Name = "box", Flag = "ch_box", Default = true })
     :Colorpicker({ Flag = "ch_boxcolor", Default = Color3.fromRGB(255, 255, 255) })
 
 local Skel = Visuals:Section({ Name = "skeleton", Side = 1 })
@@ -60,9 +60,9 @@ Perf:Toggle({ Name = "optimized", Flag = "ch_optimized", Default = false })
 
 -- ══ visuals / right: info ══
 local Info = Visuals:Section({ Name = "info", Side = 2 })
-Info:Toggle({ Name = "name", Flag = "ch_name", Default = false })
+Info:Toggle({ Name = "name", Flag = "ch_name", Default = true })
     :Colorpicker({ Flag = "ch_namecolor", Default = Color3.fromRGB(255, 255, 255) })
-Info:Toggle({ Name = "distance", Flag = "ch_distance", Default = false })
+Info:Toggle({ Name = "distance", Flag = "ch_distance", Default = true })
     :Colorpicker({ Flag = "ch_distcolor", Default = Color3.fromRGB(255, 255, 255) })
 Info:Dropdown({ Name = "font", Flag = "ch_font", Items = { "proggyclean", "code", "ui", "system" }, Default = "proggyclean" })
 Info:Slider({ Name = "text size", Flag = "ch_textsize", Min = 8, Max = 24, Default = 12, Decimals = 0, Suffix = "px" })
@@ -116,8 +116,12 @@ do
     -- drag on the viewport to orbit (cosmetic only; ESP renders from this camera)
     local orbiting, orbitLast
     local function isTouch(inp) return inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 end
+    local ColScroll = PrevCtl.Column and PrevCtl.Column.Scroll
     Vp.InputBegan:Connect(function(inp)
-        if isTouch(inp) then orbiting = true; orbitLast = inp.Position; Library.HoldScroll = true end
+        if isTouch(inp) then
+            orbiting = true; orbitLast = inp.Position; Library.HoldScroll = true
+            if ColScroll then ColScroll.ScrollingEnabled = false end
+        end
     end)
     game:GetService("UserInputService").InputChanged:Connect(function(inp)
         if orbiting and (inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseMovement) then
@@ -129,7 +133,10 @@ do
         end
     end)
     game:GetService("UserInputService").InputEnded:Connect(function(inp)
-        if isTouch(inp) then orbiting = false; Library.HoldScroll = false end
+        if isTouch(inp) then
+            orbiting = false; Library.HoldScroll = false
+            if ColScroll then ColScroll.ScrollingEnabled = true end
+        end
     end)
 
     local function overlay(cls, props)
@@ -137,18 +144,18 @@ do
         for k, v in pairs(props) do o[k] = v end
         return o
     end
-    local NameLabel = overlay("TextLabel", { BackgroundTransparency = 1, FontFace = Library.Font, TextSize = 12,
+    local NameLabel = overlay("TextLabel", { BackgroundTransparency = 1, ZIndex = 10, FontFace = Library.Font, TextSize = 12,
         TextColor3 = Color3.fromRGB(255, 255, 255), Text = LocalPlayer.Name,
         AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.new(0.9, 0, 0, 14) })
-    local DistLabel = overlay("TextLabel", { BackgroundTransparency = 1, FontFace = Library.Font, TextSize = 11,
+    local DistLabel = overlay("TextLabel", { BackgroundTransparency = 1, ZIndex = 10, FontFace = Library.Font, TextSize = 11,
         TextColor3 = Color3.fromRGB(255, 255, 255), Text = "12m",
         AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(0.9, 0, 0, 14) })
-    local BoxFrame = overlay("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+    local BoxFrame = overlay("Frame", { BackgroundTransparency = 1, ZIndex = 9, AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.4, 0.8) })
     local BoxStroke = Instance.new("UIStroke", BoxFrame)
     BoxStroke.Thickness = 1
 
-    local HbBack = overlay("Frame", { BackgroundColor3 = Color3.fromRGB(10, 10, 10), BorderSizePixel = 0,
+    local HbBack = overlay("Frame", { BackgroundColor3 = Color3.fromRGB(10, 10, 10), BorderSizePixel = 0, ZIndex = 9,
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -34, 0.52, 0), Size = UDim2.fromOffset(3, 90) })
     local HbFill = Instance.new("Frame", HbBack)
     HbFill.BackgroundColor3 = Color3.fromRGB(80, 255, 80); HbFill.BorderSizePixel = 0
