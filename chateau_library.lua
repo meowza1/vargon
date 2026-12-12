@@ -46,9 +46,9 @@ Library = {
         FadeStyle = "Sine",
     },
 
-    BlurEnabled = true,
+    BlurEnabled = false,
     BlurSize = 12,
-    SnowEnabled = true,
+    SnowEnabled = false,
     SnowAmount = 90,
 
     Theme = {
@@ -1699,14 +1699,11 @@ Library.Watermark = function(Self, Params)
     Watermark.Items = { Watermark = Wrap(Frame), Text = Wrap(Label) }
     local WatermarkFader = Fader(Frame, false, "Window")
 
-    local LastRender, Fps = os.clock(), 60
+    local Fps, FrameCount = 60, 0
+    Connect(RunService.Heartbeat, function() FrameCount += 1 end)
     local function Render()
-        local Now = os.clock()
-        local Dt = Now - LastRender
-        LastRender = Now
-        if Dt > 0.05 then
-            Fps = math.clamp(math.floor(0.7 * Fps + 0.3 / Dt + 0.5), 1, 999)
-        end
+        Fps = math.clamp(FrameCount, 1, 999)
+        FrameCount = 0
         local Ping = 0
         local Ok, LP = pcall(function() return Players.LocalPlayer end)
         if Ok and LP then
@@ -2289,7 +2286,7 @@ Library.Window = function(Self, Params)
     local TabBar = New("Frame", {
         Parent = Content,
         Position = Window.Sidebar and UDim2.fromOffset(1, 22) or UDim2.fromOffset(1, 1),
-        Size = Window.Sidebar and UDim2.new(0, 92, 1, -42) or UDim2.new(1, -2, 0, 14),
+        Size = Window.Sidebar and UDim2.new(0, 92, 1, -62) or UDim2.new(1, -2, 0, 14),
         BackgroundTransparency = 0,
         ZIndex = 2,
     })
@@ -2482,6 +2479,31 @@ Library.Page = function(Self, Params)
 
         Connect(Scroll:GetPropertyChangedSignal("CanvasPosition"), function()
             Library:CloseAll()
+        end)
+
+        local ColDragging, ColLastY = false, 0
+        Connect(UserInputService.InputBegan, function(Input)
+            if Library.HoldScroll then return end
+            if Input.UserInputType ~= Enum.UserInputType.Touch and Input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+            if not Holder.Visible then return end
+            local Pos, Size = Scroll.AbsolutePosition, Scroll.AbsoluteSize
+            local P = Input.Position
+            if P.X >= Pos.X and P.X <= Pos.X + Size.X and P.Y >= Pos.Y and P.Y <= Pos.Y + Size.Y then
+                ColDragging = true
+                ColLastY = P.Y
+            end
+        end)
+        Connect(UserInputService.InputChanged, function(Input)
+            if not ColDragging then return end
+            if Input.UserInputType ~= Enum.UserInputType.Touch and Input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+            local Dy = Input.Position.Y - ColLastY
+            ColLastY = Input.Position.Y
+            Scroll.CanvasPosition = Vector2.new(Scroll.CanvasPosition.X, Scroll.CanvasPosition.Y - Dy)
+        end)
+        Connect(UserInputService.InputEnded, function(Input)
+            if Input.UserInputType == Enum.UserInputType.Touch or Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                ColDragging = false
+            end
         end)
 
         local Data = {
@@ -3480,9 +3502,13 @@ Library.Dropdown = function(Self, Params)
         local OptionButton = New("TextButton", {
             Parent = Scroll,
             Size = UDim2.new(1, 0, 0, 16),
+            BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment.Left,
             Text = Value,
             LayoutOrder = NextOrder(),
         })
+        Themed(function() OptionButton.BackgroundColor3 = Theme.Hover end)
+        New("UIPadding", { Parent = OptionButton, PaddingLeft = UDim.new(0, 6) })
 
         local OptionData = {
             Button = Wrap(OptionButton),
@@ -3500,15 +3526,11 @@ Library.Dropdown = function(Self, Params)
         end)
 
         Connect(OptionButton.MouseEnter, function()
-            if not OptionData.IsSelected then
-                Tween(OptionButton, { TextColor3 = Theme["Dim Text"] })
-            end
+            Tween(OptionButton, { BackgroundTransparency = 0, TextColor3 = Theme.Text })
         end)
 
         Connect(OptionButton.MouseLeave, function()
-            if not OptionData.IsSelected then
-                Tween(OptionButton, { TextColor3 = Theme["Option Text"] })
-            end
+            Tween(OptionButton, { BackgroundTransparency = 1, TextColor3 = OptionData.IsSelected and Theme.Text or Theme["Option Text"] })
         end)
 
         function OptionData:Set()
