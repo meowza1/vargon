@@ -3195,7 +3195,7 @@ Library.Slider = function(Self, Params)
     local Bar = New("TextButton", {
         Parent = Root,
         Size = UDim2.new(1, 0, 0, 8),
-        BackgroundTransparency = 1,
+        BackgroundTransparency = 0,
         LayoutOrder = 2,
     })
     Themed(function() Bar.BackgroundColor3 = Theme.Hover end)
@@ -3210,9 +3210,13 @@ Library.Slider = function(Self, Params)
     New("UIShadow", { Parent = Fill })
 
     local ValueLabel = New("TextLabel", {
-        Parent = Bar,
-        Size = UDim2.fromScale(1, 1),
+        Parent = Root,
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.new(1, 0, 0, 9),
+        TextXAlignment = Enum.TextXAlignment.Right,
+        TextYAlignment = Enum.TextYAlignment.Top,
         ZIndex = 2,
+        LayoutOrder = 1,
     })
 
     Slider.Items = {
@@ -3224,7 +3228,7 @@ Library.Slider = function(Self, Params)
     }
 
     Connect(Bar.MouseEnter, function() Tween(Bar, { BackgroundTransparency = 0 }) end)
-    Connect(Bar.MouseLeave, function() Tween(Bar, { BackgroundTransparency = 1 }) end)
+    Connect(Bar.MouseLeave, function() Tween(Bar, { BackgroundTransparency = 0 }) end)
 
     function Slider:Set(Value)
         Value = tonumber(Value) or Slider.Min
