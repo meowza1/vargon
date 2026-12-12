@@ -2521,8 +2521,8 @@ Library.Page = function(Self, Params)
         Inactive = Wrap(Tab),
         Text = Wrap(Tab),
         Page = Wrap(Holder),
-        LeftColumn = Wrap(Left.Scroll),
-        RightColumn = Wrap(Right.Scroll),
+        LeftColumn = Wrap(Page.Columns[1].Scroll),
+        RightColumn = Wrap(Page.Columns[2].Scroll),
     }
 
     local function Paint()
