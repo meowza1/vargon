@@ -341,10 +341,14 @@ do
 
     Preview.Viewport = Vp
     function Preview:GetTrack() return EmoteTrack end
-    task.defer(function() Preview:BuildRig() end)
+    local function buildSafe()
+        local ok, err = pcall(function() Preview:BuildRig() end)
+        if not ok then warn("[chateau preview] BuildRig failed: " .. tostring(err)) end
+    end
+    task.defer(buildSafe)
     LocalPlayer.CharacterAdded:Connect(function()
         task.wait(0.5)
-        Preview:BuildRig()
+        buildSafe()
     end)
     local last = 0
     game:GetService("RunService").Heartbeat:Connect(function()
@@ -354,7 +358,11 @@ do
             if EmoteTrack then
                 EmoteTrack.SpeedAdjustment = tonumber(Library.Flags["ch_preview_emotespeed"]) or 1
             end
-            Preview:Refresh()
+            local ok, err = pcall(function() Preview:Refresh() end)
+            if not ok and not Preview._warned then
+                Preview._warned = true
+                warn("[chateau preview] Refresh failed: " .. tostring(err))
+            end
         end
     end)
     _G.ChateauPreview = Preview
@@ -416,8 +424,7 @@ do
         l.TextXAlignment = xalign or Enum.TextXAlignment.Left
         return l
     end
-    label(Gui, "curve", UDim2.fromOffset(6, 2))
-    label(Gui, "graph", UDim2.fromOffset(6, 17))
+    label(Gui, "curve graph", UDim2.fromOffset(6, 4))
 
     local Canvas = Instance.new("Frame", Gui)
     Canvas.BackgroundColor3 = Color3.fromRGB(18, 18, 18); Canvas.BorderSizePixel = 0
@@ -432,13 +439,13 @@ do
     local function layoutCanvas()
         local w = math.max(Gui.AbsoluteSize.X, 10)
         Canvas.Position = UDim2.fromOffset(34, 38)
-        Canvas.Size = UDim2.fromOffset(math.max(60, w - 44), 120)
+        Canvas.Size = UDim2.fromOffset(math.max(60, w - 44), 110)
         for _, a in ipairs(AxisLabels) do a:Destroy() end
         AxisLabels = {}
         for _, v in ipairs({0, 20, 40, 60, 80, 100}) do
             local cw = Canvas.Size.X.Offset
-            table.insert(AxisLabels, label(Gui, tostring(v), UDim2.fromOffset(6, 38 + 120 - v * 1.2 - 6), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Right))
-            table.insert(AxisLabels, label(Gui, tostring(v), UDim2.fromOffset(34 + v * (cw / 100) - 8, 38 + 124), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Center))
+            table.insert(AxisLabels, label(Gui, tostring(v), UDim2.fromOffset(6, 38 + 110 - v * 1.1 - 6), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Right))
+            table.insert(AxisLabels, label(Gui, tostring(v), UDim2.fromOffset(34 + v * (cw / 100) - 8, 38 + 114), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Center))
         end
     end
 
@@ -595,6 +602,10 @@ do
         end
     end)
 
+    Gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        layoutControls()
+        redraw()
+    end)
     _G.ChateauCurve = { Points = Points, SetPoints = function(_, pts) Points = pts; redraw() end, Redraw = redraw, SetDocked = SetDocked }
     SetDocked(true)
     task.defer(function() layoutControls(); redraw() end)
