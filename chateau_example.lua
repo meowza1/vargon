@@ -14,11 +14,11 @@ end
 
 -- AutoFit (default true): library clamps this to the real screen at launch + on resize/rotate.
 -- No guessed px values: it reads CurrentCamera.ViewportSize minus GuiService inset at runtime.
-local Window = Library:Window({ Name = "chateau.haxx", Rank = "user", Size = UDim2.fromOffset(560, 600) })
+local Window = Library:Window({ Name = "chateau.haxx", Rank = "user", Size = UDim2.fromOffset(760, 620), Sidebar = true })
 Library.WatermarkObject = Window:Watermark({ Name = "chateau.haxx" })
 Library.KeyList = Window:KeybindList({ Name = "keybinds" })
 
-local Visuals  = Window:Page({ Name = "visuals" })
+local Visuals  = Window:Page({ Name = "visuals", Columns = 3 })
 local Misc     = Window:Page({ Name = "misc" })
 -- settings page is auto-built by Library:InitWindow() below
 
@@ -78,7 +78,7 @@ Info:Toggle({ Name = "glow on fill only", Flag = "ch_hbglowfill", Default = true
 
 -- ══ detached ESP preview window (image: separate window, right of main) ══
 local Preview = Library:EspPreview({ Name = "preview" })
-local PrevCtl = Visuals:Section({ Name = "preview", Side = 2 })
+local PrevCtl = Visuals:Section({ Name = "preview", Side = 3 })
 PrevCtl:Toggle({
     Name = "esp preview", Flag = "ch_preview_on", Default = true,
     Callback = function(v) Preview:SetVisibility(v) end,
@@ -130,7 +130,7 @@ do
     local UIS = game:GetService("UserInputService")
     local Accent = Color3.fromRGB(150, 160, 85)
     local Points = { {X=0,Y=2}, {X=22,Y=52}, {X=36,Y=62}, {X=58,Y=32}, {X=80,Y=36}, {X=100,Y=98} }
-    local Mode = "smooth" -- smooth | linear | step
+    local Mode = "linear" -- linear | smooth | step
 
     local Gui = Instance.new("Frame")
     Gui.Parent = Library.Holder
@@ -158,8 +158,8 @@ do
     Canvas.ClipsDescendants = true
     Instance.new("UIStroke", Canvas).Color = Color3.fromRGB(45, 45, 45)
     for _, v in ipairs({0, 20, 40, 60, 80, 100}) do
-        label(Canvas, tostring(v), UDim2.fromOffset(-26, 120 - v * 1.2 - 6), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Right)
-        label(Canvas, tostring(v), UDim2.fromOffset(v * 2.4 - 8, 124), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Center)
+        label(Gui, tostring(v), UDim2.fromOffset(6, 38 + 120 - v * 1.2 - 6), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Right)
+        label(Gui, tostring(v), UDim2.fromOffset(34 + v * 2.4 - 8, 38 + 124), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Center)
     end
 
     local LineHolder = Instance.new("Frame", Canvas)
@@ -252,10 +252,10 @@ do
         if #Points > 2 then table.remove(Points) end
         redraw()
     end)
-    local SmoothBtn = button("smooth +", 6, 288, function() end)
+    local SmoothBtn = button("linear +", 6, 288, function() end)
     SmoothBtn.Position = UDim2.fromOffset(6, 192); SmoothBtn.Size = UDim2.fromOffset(288, 18)
     SmoothBtn.MouseButton1Click:Connect(function()
-        Mode = Mode == "smooth" and "linear" or Mode == "linear" and "step" or "smooth"
+        Mode = Mode == "linear" and "smooth" or Mode == "smooth" and "step" or "linear"
         SmoothBtn.Text = Mode .. " +"
         redraw()
     end)
