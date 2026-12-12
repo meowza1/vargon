@@ -117,7 +117,7 @@ do
     local orbiting, orbitLast
     local function isTouch(inp) return inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 end
     Vp.InputBegan:Connect(function(inp)
-        if isTouch(inp) then orbiting = true; orbitLast = inp.Position end
+        if isTouch(inp) then orbiting = true; orbitLast = inp.Position; Library.HoldScroll = true end
     end)
     game:GetService("UserInputService").InputChanged:Connect(function(inp)
         if orbiting and (inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseMovement) then
@@ -129,7 +129,7 @@ do
         end
     end)
     game:GetService("UserInputService").InputEnded:Connect(function(inp)
-        if isTouch(inp) then orbiting = false end
+        if isTouch(inp) then orbiting = false; Library.HoldScroll = false end
     end)
 
     local function overlay(cls, props)
@@ -193,6 +193,10 @@ do
         end
         Rig.Parent = World
         Rig:PivotTo(CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(0, 0, 1)))
+        local okcf, cf, size = pcall(function() return Rig:GetBoundingBox() end)
+        if okcf and cf then
+            Rig:PivotTo(Rig:GetPivot() + Vector3.new(-cf.Position.X, 2.5 - cf.Position.Y, -cf.Position.Z))
+        end
         ApplyCam()
         Highlight = Instance.new("Highlight")
         Highlight.Adornee = Rig
@@ -260,7 +264,7 @@ do
                     minX, maxX = math.min(minX, sp.X), math.max(maxX, sp.X)
                     minY, maxY = math.min(minY, sp.Y), math.max(maxY, sp.Y)
                 end end end
-                if valid and maxX > minX and maxY > minY then
+                if valid and maxX > minX and maxY > minY and (maxX - minX) < Vp.AbsoluteSize.X * 0.95 and (maxY - minY) < Vp.AbsoluteSize.Y * 0.98 then
                     Rect = { X = minX, Y = minY, W = maxX - minX, H = maxY - minY, CX = (minX + maxX) / 2, CY = (minY + maxY) / 2 }
                 end
             end
@@ -380,18 +384,19 @@ Move:Toggle({ Name = "fly", Flag = "ch_fly", Default = false })
     :Keybind({ Flag = "ch_flykey", Default = Enum.KeyCode.G, Mode = "Hold", ShowInList = true })
 Move:Slider({ Name = "fly speed", Flag = "ch_flyspeed", Min = 0, Max = 200, Default = 50, Decimals = 0 })
 
--- ══ detached curve graph window (image: separate window, 0-100 axes, add/remove, smooth) ══
+-- ══ curve graph: docked in column 3 by default (like ESP preview), toggle to undock into a floating window ══
 do
     local UIS = game:GetService("UserInputService")
-    local Accent = Color3.fromRGB(150, 160, 85)
+    local Accent = Color3.fromRGB(128, 136, 92)
     local Points = { {X=0,Y=2}, {X=22,Y=52}, {X=36,Y=62}, {X=58,Y=32}, {X=80,Y=36}, {X=100,Y=98} }
     local Mode = "linear" -- linear | smooth | step
 
+    local CurveSection = Visuals:Section({ Name = "curve graph", Side = 3 })
+    CurveSection:Toggle({ Name = "undock graph", Flag = "ch_curve_undock", Default = false,
+        Callback = function(v) local c = _G.ChateauCurve; if c then c:SetDocked(not v) end end })
+
     local Gui = Instance.new("Frame")
-    Gui.Parent = Library.Holder
-    local Vp = workspace.CurrentCamera.ViewportSize
-    Gui.Size = UDim2.fromOffset(math.min(300, Vp.X - 16), math.min(222, Vp.Y - 16))
-    Gui.Position = UDim2.fromOffset(math.min(1260, math.max(0, Vp.X - Gui.Size.X.Offset - 8)), math.min(120, math.max(0, Vp.Y - Gui.Size.Y.Offset - 8)))
+    Gui.LayoutOrder = 1
     Gui.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
     Gui.BorderSizePixel = 0
     Instance.new("UIStroke", Gui).Color = Color3.fromRGB(46, 46, 46)
@@ -408,36 +413,49 @@ do
     label(Gui, "graph", UDim2.fromOffset(6, 17))
 
     local Canvas = Instance.new("Frame", Gui)
-    Canvas.Position = UDim2.fromOffset(34, 38); Canvas.Size = UDim2.fromOffset(240, 120)
     Canvas.BackgroundColor3 = Color3.fromRGB(18, 18, 18); Canvas.BorderSizePixel = 0
     Canvas.ClipsDescendants = true
     Instance.new("UIStroke", Canvas).Color = Color3.fromRGB(52, 52, 52)
-    for _, v in ipairs({0, 20, 40, 60, 80, 100}) do
-        label(Gui, tostring(v), UDim2.fromOffset(6, 38 + 120 - v * 1.2 - 6), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Right)
-        label(Gui, tostring(v), UDim2.fromOffset(34 + v * 2.4 - 8, 38 + 124), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Center)
-    end
-
     local LineHolder = Instance.new("Frame", Canvas)
     LineHolder.BackgroundTransparency = 1; LineHolder.Size = UDim2.fromScale(1, 1)
     local HandleHolder = Instance.new("Frame", Canvas)
     HandleHolder.BackgroundTransparency = 1; HandleHolder.Size = UDim2.fromScale(1, 1)
 
+    local AxisLabels = {}
+    local function layoutCanvas()
+        local w = math.max(Gui.AbsoluteSize.X, 10)
+        Canvas.Position = UDim2.fromOffset(34, 38)
+        Canvas.Size = UDim2.fromOffset(math.max(60, w - 44), 120)
+        for _, a in ipairs(AxisLabels) do a:Destroy() end
+        AxisLabels = {}
+        for _, v in ipairs({0, 20, 40, 60, 80, 100}) do
+            local cw = Canvas.Size.X.Offset
+            table.insert(AxisLabels, label(Gui, tostring(v), UDim2.fromOffset(6, 38 + 120 - v * 1.2 - 6), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Right))
+            table.insert(AxisLabels, label(Gui, tostring(v), UDim2.fromOffset(34 + v * (cw / 100) - 8, 38 + 124), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Center))
+        end
+    end
+
+    local function sx() return math.max(Canvas.AbsoluteSize.X, 1) / 100 end
+    local function sy() return math.max(Canvas.AbsoluteSize.Y, 1) / 100 end
     local function seg(a, b)
         local s = Instance.new("Frame", LineHolder)
         s.BorderSizePixel = 0; s.BackgroundColor3 = Accent
-        local dx, dy = b.X * 2.4 - a.X * 2.4, (100 - b.Y) * 1.2 - (100 - a.Y) * 1.2
-        local len = math.sqrt(dx * dx + dy * dy)
-        s.Size = UDim2.fromOffset(len, 1); s.AnchorPoint = Vector2.new(0.5, 0.5)
-        s.Position = UDim2.fromOffset((a.X + b.X) * 1.2, ((100 - a.Y) + (100 - b.Y)) * 0.6)
+        local ax, ay = a.X * sx(), (100 - a.Y) * sy()
+        local bx, by = b.X * sx(), (100 - b.Y) * sy()
+        local dx, dy = bx - ax, by - ay
+        s.Size = UDim2.fromOffset(math.sqrt(dx*dx + dy*dy), 1)
+        s.AnchorPoint = Vector2.new(0.5, 0.5)
+        s.Position = UDim2.fromOffset((ax + bx) / 2, (ay + by) / 2)
         s.Rotation = math.deg(math.atan2(dy, dx))
     end
     local function sample(i, t)
         local p0 = Points[math.max(1, i - 1)] or Points[i]
         local p1, p2 = Points[i], Points[math.min(#Points, i + 1)]
         local p3 = Points[math.min(#Points, i + 2)] or p2
-        local x = 0.5 * ((2 * p1.X) + (-p0.X + p2.X) * t + (2 * p0.X - 5 * p1.X + 4 * p2.X - p3.X) * t * t + (-p0.X + 3 * p1.X - 3 * p2.X + p3.X) * t * t * t)
-        local y = 0.5 * ((2 * p1.Y) + (-p0.Y + p2.Y) * t + (2 * p0.Y - 5 * p1.Y + 4 * p2.Y - p3.Y) * t * t + (-p0.Y + 3 * p1.Y - 3 * p2.Y + p3.Y) * t * t * t)
-        return { X = math.clamp(x, 0, 100), Y = math.clamp(y, 0, 100) }
+        local function cr(a, b, c, d)
+            return 0.5 * ((2*b) + (-a + c) * t + (2*a - 5*b + 4*c - d) * t*t + (-a + 3*b - 3*c + d) * t*t*t)
+        end
+        return { X = math.clamp(cr(p0.X, p1.X, p2.X, p3.X), 0, 100), Y = math.clamp(cr(p0.Y, p1.Y, p2.Y, p3.Y), 0, 100) }
     end
     local function redraw()
         LineHolder:ClearAllChildren(); HandleHolder:ClearAllChildren()
@@ -452,49 +470,50 @@ do
         else
             local prev
             for i = 1, #Points - 1 do
-                for s = 0, 12 do
-                    local pt = sample(i, s / 12)
+                for st = 0, 12 do
+                    local pt = sample(i, st / 12)
                     if prev then seg(prev, pt) end
                     prev = pt
                 end
             end
         end
-        for idx, p in ipairs(Points) do
+        for _, p in ipairs(Points) do
             local h = Instance.new("TextButton", HandleHolder)
             h.Size = UDim2.fromOffset(16, 16); h.BorderSizePixel = 0
             h.BackgroundTransparency = 1; h.Text = ""
             local dot = Instance.new("Frame", h)
             dot.Size = UDim2.fromOffset(7, 7); dot.AnchorPoint = Vector2.new(0.5, 0.5)
             dot.Position = UDim2.fromScale(0.5, 0.5); dot.BackgroundColor3 = Color3.fromRGB(230, 230, 230); dot.BorderSizePixel = 0
-            h.Position = UDim2.fromOffset(p.X * 2.4 - 8, (100 - p.Y) * 1.2 - 8)
+            h.Position = UDim2.fromOffset(p.X * sx() - 8, (100 - p.Y) * sy() - 8)
             h.InputBegan:Connect(function(inp)
                 if inp.UserInputType ~= Enum.UserInputType.Touch and inp.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+                Library.HoldScroll = true
                 local conn
-                conn = UIS.InputChanged:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+                conn = UIS.InputChanged:Connect(function(inp2)
+                    if inp2.UserInputType == Enum.UserInputType.MouseMovement or inp2.UserInputType == Enum.UserInputType.Touch then
                         local rel = Canvas.AbsolutePosition
-                        p.X = math.clamp((inp.Position.X - rel.X) / 2.4, 0, 100)
-                        p.Y = math.clamp(100 - (inp.Position.Y - rel.Y) / 1.2, 0, 100)
+                        p.X = math.clamp((inp2.Position.X - rel.X) / sx(), 0, 100)
+                        p.Y = math.clamp(100 - (inp2.Position.Y - rel.Y) / sy(), 0, 100)
                         redraw()
                     end
                 end)
                 local done
-                done = UIS.InputEnded:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-                        conn:Disconnect(); done:Disconnect()
+                done = UIS.InputEnded:Connect(function(inp2)
+                    if inp2.UserInputType == Enum.UserInputType.MouseButton1 or inp2.UserInputType == Enum.UserInputType.Touch then
+                        conn:Disconnect(); done:Disconnect(); Library.HoldScroll = false
                     end
                 end)
             end)
         end
     end
 
-    local function button(text, x, w, fn)
+    local function button(text, x, y, w, fn)
         local b = Instance.new("TextButton", Gui)
         b.FontFace = Library.Font; b.TextSize = 11; b.Text = text
         b.TextColor3 = Color3.fromRGB(200, 200, 200)
         b.BackgroundColor3 = Color3.fromRGB(26, 26, 26); b.BorderSizePixel = 0
-        b.Position = UDim2.fromOffset(x, 174); b.Size = UDim2.fromOffset(w, 20)
-        Instance.new("UIStroke", b).Color = Color3.fromRGB(50, 50, 50)
+        b.Position = UDim2.fromOffset(x, y); b.Size = UDim2.fromOffset(w, 20)
+        Instance.new("UIStroke", b).Color = Color3.fromRGB(52, 52, 52)
         b.MouseButton1Click:Connect(fn)
         return b
     end
@@ -502,28 +521,49 @@ do
     NameBox.FontFace = Library.Font; NameBox.TextSize = 11; NameBox.PlaceholderText = "fuck you kid."
     NameBox.Text = ""; NameBox.TextColor3 = Color3.fromRGB(200, 200, 200)
     NameBox.BackgroundColor3 = Color3.fromRGB(26, 26, 26); NameBox.BorderSizePixel = 0
-    NameBox.Position = UDim2.fromOffset(6, 174); NameBox.Size = UDim2.fromOffset(130, 20)
-    Instance.new("UIStroke", NameBox).Color = Color3.fromRGB(50, 50, 50)
-    button("add", 142, 70, function()
+    Instance.new("UIStroke", NameBox).Color = Color3.fromRGB(52, 52, 52)
+    local AddBtn = button("add", 0, 174, 70, function()
         table.insert(Points, { X = 50, Y = 50 }); redraw()
     end)
-    button("remove", 218, 76, function()
+    local RemBtn = button("remove", 0, 174, 76, function()
         if #Points > 2 then table.remove(Points) end
         redraw()
     end)
-    local SmoothBtn = button("linear +", 6, 288, function() end)
-    SmoothBtn.Position = UDim2.fromOffset(6, 200); SmoothBtn.Size = UDim2.fromOffset(288, 18)
+    local SmoothBtn = button("linear +", 6, 200, 288, function() end)
     SmoothBtn.MouseButton1Click:Connect(function()
         Mode = Mode == "linear" and "smooth" or Mode == "smooth" and "step" or "linear"
         SmoothBtn.Text = Mode .. " +"
         redraw()
     end)
 
-    -- drag window by title area
+    local function layoutControls()
+        local w = math.max(Gui.AbsoluteSize.X, 10)
+        NameBox.Position = UDim2.fromOffset(6, 174); NameBox.Size = UDim2.fromOffset(math.max(50, w - 166), 20)
+        AddBtn.Position = UDim2.fromOffset(w - 154, 174)
+        RemBtn.Position = UDim2.fromOffset(w - 80, 174)
+        SmoothBtn.Position = UDim2.fromOffset(6, 200); SmoothBtn.Size = UDim2.fromOffset(math.max(50, w - 12), 18)
+        layoutCanvas()
+    end
+
     local dragStart, startPos, dragging
+    local function SetDocked(docked)
+        if docked then
+            Gui.LayoutOrder = 9999
+            Gui.Parent = CurveSection.Container
+            Gui.Size = UDim2.new(1, 0, 0, 222)
+        else
+            Gui.Parent = Library.Holder
+            local Vp = workspace.CurrentCamera.ViewportSize
+            Gui.Size = UDim2.fromOffset(math.min(300, Vp.X - 16), 222)
+            Gui.Position = UDim2.fromOffset(math.max(8, Vp.X - Gui.Size.X.Offset - 16), math.max(8, (Vp.Y - 222) / 2))
+        end
+        task.defer(function() layoutControls(); redraw() end)
+    end
+
     Gui.InputBegan:Connect(function(inp)
+        if Gui.Parent ~= Library.Holder then return end
         if (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) and inp.Position.Y - Gui.AbsolutePosition.Y < 36 then
-            dragging = true; dragStart = inp.Position; startPos = Gui.Position
+            dragging = true; dragStart = inp.Position; startPos = Gui.Position; Library.HoldScroll = true
         end
     end)
     UIS.InputChanged:Connect(function(inp)
@@ -533,20 +573,24 @@ do
         end
     end)
     UIS.InputEnded:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then dragging = false end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = false; Library.HoldScroll = false
+        end
     end)
     Canvas.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             local rel = Canvas.AbsolutePosition
             table.insert(Points, {
-                X = math.clamp((inp.Position.X - rel.X) / 2.4, 0, 100),
-                Y = math.clamp(100 - (inp.Position.Y - rel.Y) / 1.2, 0, 100),
+                X = math.clamp((inp.Position.X - rel.X) / sx(), 0, 100),
+                Y = math.clamp(100 - (inp.Position.Y - rel.Y) / sy(), 0, 100),
             })
             redraw()
         end
     end)
-    redraw()
-    _G.ChateauCurve = { Points = Points, SetPoints = function(_, pts) Points = pts; redraw() end, Redraw = redraw }
+
+    _G.ChateauCurve = { Points = Points, SetPoints = function(_, pts) Points = pts; redraw() end, Redraw = redraw, SetDocked = SetDocked }
+    SetDocked(true)
+    task.defer(function() layoutControls(); redraw() end)
 end
 
 Library:InitWindow()
