@@ -135,7 +135,7 @@ do
     local Gui = Instance.new("Frame")
     Gui.Parent = Library.Holder
     local Vp = workspace.CurrentCamera.ViewportSize
-    Gui.Size = UDim2.fromOffset(math.min(300, Vp.X - 16), math.min(210, Vp.Y - 16))
+    Gui.Size = UDim2.fromOffset(math.min(300, Vp.X - 16), math.min(222, Vp.Y - 16))
     Gui.Position = UDim2.fromOffset(math.min(1260, math.max(0, Vp.X - Gui.Size.X.Offset - 8)), math.min(120, math.max(0, Vp.Y - Gui.Size.Y.Offset - 8)))
     Gui.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
     Gui.BorderSizePixel = 0
@@ -172,8 +172,8 @@ do
         s.BorderSizePixel = 0; s.BackgroundColor3 = Accent
         local dx, dy = b.X * 2.4 - a.X * 2.4, (100 - b.Y) * 1.2 - (100 - a.Y) * 1.2
         local len = math.sqrt(dx * dx + dy * dy)
-        s.Size = UDim2.fromOffset(len, 1); s.AnchorPoint = Vector2.new(0, 0.5)
-        s.Position = UDim2.fromOffset(a.X * 2.4, (100 - a.Y) * 1.2)
+        s.Size = UDim2.fromOffset(len, 1); s.AnchorPoint = Vector2.new(0.5, 0.5)
+        s.Position = UDim2.fromOffset((a.X + b.X) * 1.2, ((100 - a.Y) + (100 - b.Y)) * 0.6)
         s.Rotation = math.deg(math.atan2(dy, dx))
     end
     local function sample(i, t)
@@ -234,7 +234,7 @@ do
         b.FontFace = Library.Font; b.TextSize = 11; b.Text = text
         b.TextColor3 = Color3.fromRGB(200, 200, 200)
         b.BackgroundColor3 = Color3.fromRGB(28, 28, 28); b.BorderSizePixel = 0
-        b.Position = UDim2.fromOffset(x, 166); b.Size = UDim2.fromOffset(w, 20)
+        b.Position = UDim2.fromOffset(x, 174); b.Size = UDim2.fromOffset(w, 20)
         Instance.new("UIStroke", b).Color = Color3.fromRGB(50, 50, 50)
         b.MouseButton1Click:Connect(fn)
         return b
@@ -243,7 +243,7 @@ do
     NameBox.FontFace = Library.Font; NameBox.TextSize = 11; NameBox.PlaceholderText = "fuck you kid."
     NameBox.Text = ""; NameBox.TextColor3 = Color3.fromRGB(200, 200, 200)
     NameBox.BackgroundColor3 = Color3.fromRGB(28, 28, 28); NameBox.BorderSizePixel = 0
-    NameBox.Position = UDim2.fromOffset(6, 166); NameBox.Size = UDim2.fromOffset(130, 20)
+    NameBox.Position = UDim2.fromOffset(6, 174); NameBox.Size = UDim2.fromOffset(130, 20)
     Instance.new("UIStroke", NameBox).Color = Color3.fromRGB(50, 50, 50)
     button("add", 142, 70, function()
         table.insert(Points, { X = 50, Y = 50 }); redraw()
@@ -253,7 +253,7 @@ do
         redraw()
     end)
     local SmoothBtn = button("linear +", 6, 288, function() end)
-    SmoothBtn.Position = UDim2.fromOffset(6, 192); SmoothBtn.Size = UDim2.fromOffset(288, 18)
+    SmoothBtn.Position = UDim2.fromOffset(6, 200); SmoothBtn.Size = UDim2.fromOffset(288, 18)
     SmoothBtn.MouseButton1Click:Connect(function()
         Mode = Mode == "linear" and "smooth" or Mode == "smooth" and "step" or "linear"
         SmoothBtn.Text = Mode .. " +"
