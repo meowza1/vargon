@@ -1699,19 +1699,23 @@ Library.Watermark = function(Self, Params)
     Watermark.Items = { Watermark = Wrap(Frame), Text = Wrap(Label) }
     local WatermarkFader = Fader(Frame, false, "Window")
 
+    local LastRender, Fps = os.clock(), 60
     local function Render()
-        local Parts = { Watermark.Name }
-
-        if Watermark.SubName and Watermark.SubName ~= Watermark.Name then
-            table.insert(Parts, Watermark.SubName)
+        local Now = os.clock()
+        local Dt = Now - LastRender
+        LastRender = Now
+        if Dt > 0.05 then
+            Fps = math.clamp(math.floor(0.7 * Fps + 0.3 / Dt + 0.5), 1, 999)
         end
-
-        table.insert(Parts, Watermark.PlaceName)
-        local Now = os.date("*t")
-        local Hour = Now.hour % 12
-        table.insert(Parts, string.format("%d:%02d", Hour == 0 and 12 or Hour, Now.min))
-
-        Label.Text = table.concat(Parts, " / ")
+        local Ping = 0
+        local Ok, LP = pcall(function() return Players.LocalPlayer end)
+        if Ok and LP then
+            local Ok2, P = pcall(function() return LP:GetNetworkPing() end)
+            if Ok2 and P then Ping = math.floor(P * 1000 + 0.5) end
+        end
+        local Parts = { Watermark.Name, string.format("%d fps | %d ms", Fps, Ping) }
+        table.insert(Parts, Library.LoadedConfigName or Watermark.PlaceName)
+        Label.Text = table.concat(Parts, " | ")
     end
 
     function Watermark:SetText(Text)
@@ -2194,7 +2198,7 @@ function Library:FitToScreen(Window)
 
     -- clamp detached/floating windows (preview, config, keybind list...) on-screen too
     for _, Entry in ipairs(Library.Floating) do
-        local Frame = Entry.Frame and Entry.Frame.Instance
+        local Frame = Entry.Frame and (Entry.Frame.Instance or Entry.Frame)
         if Frame and Frame.Parent then
             local Sz = Frame.Size
             local W = Sz.X.Scale > 0 and (Sz.X.Scale * Screen.X + Sz.X.Offset) or Sz.X.Offset
@@ -2223,6 +2227,7 @@ Library.Window = function(Self, Params)
         Size = Params.Size or Params.size or UDim2.fromOffset(560, 600),
         BaseSize = Params.Size or Params.size or UDim2.fromOffset(560, 600),
         AutoFit = Params.AutoFit ~= false,
+        Sidebar = Params.Sidebar or Params.sidebar or false,
 
         IsOpen = true,
         Pages = { },
@@ -2283,17 +2288,17 @@ Library.Window = function(Self, Params)
 
     local TabBar = New("Frame", {
         Parent = Content,
-        Position = UDim2.fromOffset(1, 1),
-        Size = UDim2.new(1, -2, 0, 14),
+        Position = Window.Sidebar and UDim2.fromOffset(1, 18) or UDim2.fromOffset(1, 1),
+        Size = Window.Sidebar and UDim2.new(0, 92, 1, -42) or UDim2.new(1, -2, 0, 14),
         BackgroundTransparency = 0,
         ZIndex = 2,
     })
     Themed(function() TabBar.BackgroundColor3 = Theme.Background end)
     New("UIListLayout", {
         Parent = TabBar,
-        FillDirection = Enum.FillDirection.Horizontal,
+        FillDirection = Window.Sidebar and Enum.FillDirection.Vertical or Enum.FillDirection.Horizontal,
         HorizontalFlex = Enum.UIFlexAlignment.Fill,
-        VerticalFlex = Enum.UIFlexAlignment.Fill,
+        VerticalFlex = Window.Sidebar and Enum.UIFlexAlignment.None or Enum.UIFlexAlignment.Fill,
         Padding = UDim.new(0, 1),
         SortOrder = Enum.SortOrder.LayoutOrder,
     })
@@ -2309,8 +2314,8 @@ Library.Window = function(Self, Params)
     local PagesHolder = New("Frame", {
         Parent = Content,
         BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(6, 18),
-        Size = UDim2.new(1, -12, 1, -36),
+        Position = Window.Sidebar and UDim2.fromOffset(6 + 92 + 2, 18) or UDim2.fromOffset(6, 18),
+        Size = Window.Sidebar and UDim2.new(1, -(12 + 92 + 2), 1, -36) or UDim2.new(1, -12, 1, -36),
     })
 
     local Bottom = New("Frame", {
@@ -2430,6 +2435,7 @@ Library.Page = function(Self, Params)
     local Page = {
         Name = Params.Name or Params.name or "Page",
         Window = Window,
+        ColumnCount = Params.Columns or Params.columns or 2,
         Columns = { },
         ColumnsData = { },
         Items = { },
@@ -2438,8 +2444,9 @@ Library.Page = function(Self, Params)
 
     local Tab = New("TextButton", {
         Parent = Window.Items.Pages.Instance,
-        Size = UDim2.new(0, 0, 1, 0),
-        AutomaticSize = Enum.AutomaticSize.X,
+        Size = Window.Sidebar and UDim2.new(1, 0, 0, 18) or UDim2.new(0, 0, 1, 0),
+        AutomaticSize = Window.Sidebar and Enum.AutomaticSize.None or Enum.AutomaticSize.X,
+        TextXAlignment = Window.Sidebar and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
         Text = Page.Name,
         LayoutOrder = #Window.Pages + 1,
     })
@@ -2459,11 +2466,12 @@ Library.Page = function(Self, Params)
     })
 
     local function Column(Index)
+        local SideBySide = Page.ColumnCount >= 3
         local Scroll = New("ScrollingFrame", {
             Parent = Holder,
             BackgroundTransparency = 1,
-            Position = UDim2.new(0, 0, Index == 1 and 0 or 0.5, 0),
-            Size = UDim2.new(1, 0, 0.5, 0),
+            Position = SideBySide and UDim2.new((Index - 1) / Page.ColumnCount, 0, 0, 0) or UDim2.new(0, 0, Index == 1 and 0 or 0.5, 0),
+            Size = SideBySide and UDim2.new(1 / Page.ColumnCount, 0, 1, 0) or UDim2.new(1, 0, 0.5, 0),
             CanvasSize = UDim2.new(0, 0, 0, 0),
             ScrollingDirection = Enum.ScrollingDirection.Y,
             ScrollBarThickness = 0,
@@ -2502,11 +2510,11 @@ Library.Page = function(Self, Params)
         return Data
     end
 
-    local Left, Right = Column(1), Column(2)
-    Page.Columns[1] = Left
-    Page.Columns[2] = Right
-    Page.ColumnsData[1] = Left.Scroll
-    Page.ColumnsData[2] = Right.Scroll
+    for i = 1, Page.ColumnCount do
+        local Col = Column(i)
+        Page.Columns[i] = Col
+        Page.ColumnsData[i] = Col.Scroll
+    end
     Page.Fader = Fader(Holder)
 
     Page.Items = {
@@ -2580,7 +2588,7 @@ Library.Section = function(Self, Params)
     if type(Side) == "string" then
         Side = Side:lower() == "right" and 2 or 1
     end
-    Side = math.clamp(Side, 1, 2)
+    Side = math.clamp(Side, 1, #Self.Columns > 0 and #Self.Columns or 2)
 
     local Home = Self.Columns[Side]
 
@@ -2715,7 +2723,7 @@ Library.Section = function(Self, Params)
             return
         end
 
-        local Instant = os.clock() - Section.Born < 1 or not Section.Column.Holder.Visible
+        local Instant = os.clock() - Section.Born < 2 or not Section.Column.Holder.Visible
 
         Glide(Section, "Size", { Size = UDim2.new(1, -4, 0, Section.Height) }, Instant)
         Section.Column:Layout(Instant)
@@ -2877,6 +2885,10 @@ Library.Section = function(Self, Params)
     table.insert(Home.Items, Section)
     Home:Layout(true)
     Measure()
+    task.defer(function()
+        Measure()
+        if Section.Column then Section.Column:Layout(true) end
+    end)
 
     return setmetatable(Section, Library)
 end
