@@ -103,9 +103,34 @@ do
 
     local World = Instance.new("WorldModel", Vp)
     local Cam = Instance.new("Camera", Vp)
-    Cam.FieldOfView = 45
-    Cam.CFrame = CFrame.lookAt(Vector3.new(0, 2.6, 5.2), Vector3.new(0, 2.4, 0))
+    Cam.FieldOfView = 42
     Vp.CurrentCamera = Cam
+    local Yaw, Pitch, CamDist = 0, 0.1, 7.6
+    local CamTarget = Vector3.new(0, 2.5, 0)
+    local function ApplyCam()
+        local off = Vector3.new(math.sin(Yaw) * math.cos(Pitch), math.sin(Pitch), math.cos(Yaw) * math.cos(Pitch)) * CamDist
+        Cam.CFrame = CFrame.lookAt(CamTarget + off, CamTarget)
+        Vp.CurrentCamera = Cam
+    end
+    ApplyCam()
+    -- drag on the viewport to orbit (cosmetic only; ESP renders from this camera)
+    local orbiting, orbitLast
+    local function isTouch(inp) return inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 end
+    Vp.InputBegan:Connect(function(inp)
+        if isTouch(inp) then orbiting = true; orbitLast = inp.Position end
+    end)
+    game:GetService("UserInputService").InputChanged:Connect(function(inp)
+        if orbiting and (inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseMovement) then
+            local d = inp.Position - orbitLast
+            orbitLast = inp.Position
+            Yaw -= d.X * 0.01
+            Pitch = math.clamp(Pitch + d.Y * 0.008, -0.35, 1.1)
+            ApplyCam()
+        end
+    end)
+    game:GetService("UserInputService").InputEnded:Connect(function(inp)
+        if isTouch(inp) then orbiting = false end
+    end)
 
     local function overlay(cls, props)
         local o = Instance.new(cls, Vp)
@@ -167,9 +192,8 @@ do
             RigHum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
         end
         Rig.Parent = World
-        Rig:PivotTo(CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(0, 0, -1)))
-        Cam.CFrame = CFrame.lookAt(Vector3.new(0, 2.7, 5.4), Vector3.new(0, 2.5, 0))
-        Vp.CurrentCamera = Cam
+        Rig:PivotTo(CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(0, 0, 1)))
+        ApplyCam()
         Highlight = Instance.new("Highlight")
         Highlight.Adornee = Rig
         Highlight.Parent = Rig
@@ -221,16 +245,55 @@ do
         DistLabel.Visible = F["ch_distance"] == true
         DistLabel.Text = tostring(F["ch_preview_mdist"] or 12) .. "m"
         DistLabel.TextColor3 = flagColor("ch_distcolor", Color3.fromRGB(255, 255, 255))
-        -- box
+        -- box: aligned to projected rig bounding box
         BoxFrame.Visible = F["ch_box"] == true
         BoxStroke.Color = flagColor("ch_boxcolor", Color3.fromRGB(255, 255, 255))
+        local Rect
+        if Rig and Vp.AbsoluteSize.X > 40 then
+            local ok, cf, size = pcall(function() return Rig:GetBoundingBox() end)
+            if ok and cf then
+                local minX, minY, maxX, maxY, valid = math.huge, math.huge, -math.huge, -math.huge, true
+                for xi = -1, 1, 2 do for yi = -1, 1, 2 do for zi = -1, 1, 2 do
+                    local corner = cf * Vector3.new(size.X/2*xi, size.Y/2*yi, size.Z/2*zi)
+                    local sp = Cam:WorldToViewportPoint(corner)
+                    if sp.Z <= 0 then valid = false break end
+                    minX, maxX = math.min(minX, sp.X), math.max(maxX, sp.X)
+                    minY, maxY = math.min(minY, sp.Y), math.max(maxY, sp.Y)
+                end end end
+                if valid and maxX > minX and maxY > minY then
+                    Rect = { X = minX, Y = minY, W = maxX - minX, H = maxY - minY, CX = (minX + maxX) / 2, CY = (minY + maxY) / 2 }
+                end
+            end
+        end
+        if Rect then
+            BoxFrame.AnchorPoint = Vector2.new(0, 0)
+            BoxFrame.Position = UDim2.fromOffset(Rect.X, Rect.Y)
+            BoxFrame.Size = UDim2.fromOffset(Rect.W, Rect.H)
+            NameLabel.Position = UDim2.new(0, Rect.CX, 0, Rect.Y - 18)
+            DistLabel.Position = UDim2.new(0, Rect.CX, 0, Rect.Y + Rect.H + 4)
+            DistLabel.AnchorPoint = Vector2.new(0.5, 0)
+        else
+            BoxFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+            BoxFrame.Position = UDim2.fromScale(0.5, 0.52)
+            BoxFrame.Size = UDim2.fromScale(0.4, 0.8)
+            DistLabel.AnchorPoint = Vector2.new(0.5, 1)
+        end
         -- health bar (from rig humanoid)
         local ShowHb = F["ch_healthbar"] == true
         local SideRight = F["ch_hbside"] == "right"
         HbBack.Visible, HbNum.Visible = ShowHb, F["ch_healthnum"] == true
-        HbBack.Position = UDim2.new(0.5, SideRight and 34 or -34, 0.52, 0)
-        HbNum.Position = UDim2.new(0.5, SideRight and 46 or -46, 0.52, 0)
-        HbBack.Size = UDim2.fromOffset(tonumber(F["ch_hbwidth"]) or 3, 90)
+        if Rect then
+            local hx = SideRight and (Rect.X + Rect.W + 6) or (Rect.X - 6)
+            HbBack.AnchorPoint = Vector2.new(0.5, 0)
+            HbBack.Position = UDim2.fromOffset(hx, Rect.Y)
+            HbBack.Size = UDim2.fromOffset(tonumber(F["ch_hbwidth"]) or 3, Rect.H)
+            HbNum.Position = UDim2.fromOffset(hx + (SideRight and 14 or -14), Rect.CY)
+        else
+            HbBack.AnchorPoint = Vector2.new(0.5, 0.5)
+            HbBack.Position = UDim2.new(0.5, SideRight and 34 or -34, 0.52, 0)
+            HbNum.Position = UDim2.new(0.5, SideRight and 46 or -46, 0.52, 0)
+            HbBack.Size = UDim2.fromOffset(tonumber(F["ch_hbwidth"]) or 3, 90)
+        end
         if RigHum then
             local pct = math.clamp(RigHum.Health / math.max(1, RigHum.MaxHealth), 0, 1)
             HbFill.Size = UDim2.fromScale(1, pct)
