@@ -2924,7 +2924,7 @@ Library.Toggle = function(Self, Params)
 
     local Row = New("TextButton", {
         Parent = Root,
-        Size = UDim2.new(1, 0, 0, 12),
+        Size = UDim2.new(1, 0, 0, 13),
         LayoutOrder = 1,
     })
 
@@ -2932,7 +2932,7 @@ Library.Toggle = function(Self, Params)
         Parent = Row,
         AnchorPoint = Vector2.new(0, 0.5),
         Position = UDim2.new(0, 0, 0.5, 0),
-        Size = UDim2.fromOffset(7, 7),
+        Size = UDim2.fromOffset(8, 8),
         BackgroundTransparency = 0,
     })
     Outline(Box)
@@ -2944,6 +2944,7 @@ Library.Toggle = function(Self, Params)
         Position = UDim2.fromOffset(17, 0),
         Size = UDim2.new(1, -17, 1, 0),
         TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
         Text = Toggle.Name,
     })
 
@@ -3194,20 +3195,26 @@ Library.Slider = function(Self, Params)
 
     local Bar = New("TextButton", {
         Parent = Root,
-        Size = UDim2.new(1, 0, 0, 8),
-        BackgroundTransparency = 0,
+        Size = UDim2.new(1, 0, 0, 10),
+        BackgroundTransparency = 1,
         LayoutOrder = 2,
     })
-    Themed(function() Bar.BackgroundColor3 = Theme.Hover end)
-    Outline(Bar)
 
-    local Fill = New("Frame", {
+    local Track = New("Frame", {
         Parent = Bar,
-        Size = UDim2.fromScale(0, 1),
-        BackgroundTransparency = 0,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.new(1, 0, 0, 2),
     })
-    Themed(function() Fill.BackgroundColor3 = Theme["Element Accent"] end)
-    New("UIShadow", { Parent = Fill })
+    Themed(function() Track.BackgroundColor3 = Theme.Background:Lerp(Color3.new(0, 0, 0), 0.45) end)
+
+    local Knob = New("Frame", {
+        Parent = Bar,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0, 0.5),
+        Size = UDim2.fromOffset(2, 9),
+    })
+    Themed(function() Knob.BackgroundColor3 = Theme.Text end)
 
     local ValueLabel = New("TextLabel", {
         Parent = Root,
@@ -3223,12 +3230,11 @@ Library.Slider = function(Self, Params)
         Slider = Wrap(Root),
         Text = Wrap(Title),
         RealSlider = Wrap(Bar),
-        Accent = Wrap(Fill),
+        Accent = Wrap(Knob),
         Value = Wrap(ValueLabel),
     }
 
-    Connect(Bar.MouseEnter, function() Tween(Bar, { BackgroundTransparency = 0 }) end)
-    Connect(Bar.MouseLeave, function() Tween(Bar, { BackgroundTransparency = 0 }) end)
+    -- no hover tint: track stays a thin dark line, knob carries the value
 
     function Slider:Set(Value)
         Value = tonumber(Value) or Slider.Min
@@ -3238,7 +3244,7 @@ Library.Slider = function(Self, Params)
         Slider.Value = NewValue
 
         local Percent = (Slider.Max == Slider.Min) and 0 or (NewValue - Slider.Min) / (Slider.Max - Slider.Min)
-        Tween(Fill, { Size = UDim2.fromScale(math.clamp(Percent, 0, 1), 1) }, 0.12)
+        Tween(Knob, { Position = UDim2.new(math.clamp(Percent, 0, 1), 0, 0.5, 0) }, 0.12)
         ValueLabel.Text = tostring(NewValue) .. Slider.Suffix
 
         Flags[Slider.Flag] = NewValue
