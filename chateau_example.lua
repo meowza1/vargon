@@ -89,7 +89,7 @@ local Preview = {}
 do
     local Players = game:GetService("Players")
     local LocalPlayer = Players.LocalPlayer
-    local Accent = Color3.fromRGB(150, 160, 85)
+    local Accent = Color3.fromRGB(128, 136, 92)
 
     local Vp = Instance.new("ViewportFrame")
     Vp.Parent = PrevCtl.Container
@@ -146,18 +146,30 @@ do
         if Rig then Rig:Destroy() end
         local Char = LocalPlayer.Character
         if not Char then return end
-        Rig = Char:Clone()
-        for _, d in ipairs(Rig:GetDescendants()) do
-            if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ModuleScript") then d:Destroy() end
-            if d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false end
+        local Hum = Char:FindFirstChildOfClass("Humanoid")
+        local model
+        local ok, built = pcall(function()
+            local desc = Hum:GetAppliedDescription()
+            local rigType = (Hum.RigType == Enum.HumanoidRigType.R15) and Enum.HumanoidRigType.R15 or Enum.HumanoidRigType.R6
+            return Players:CreateHumanoidModelFromDescription(desc, rigType)
+        end)
+        if ok and built then
+            model = built
+        else
+            model = Char:Clone()
+            for _, d in ipairs(model:GetDescendants()) do
+                if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ModuleScript") then d:Destroy() end
+            end
         end
+        Rig = model
         RigHum = Rig:FindFirstChildOfClass("Humanoid")
         if RigHum then
             RigHum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-            for _, t in ipairs(RigHum:GetPlayingAnimationTracks()) do t:Stop() end
         end
-        Rig:PivotTo(CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(0, 0, -1)))
         Rig.Parent = World
+        Rig:PivotTo(CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(0, 0, -1)))
+        Cam.CFrame = CFrame.lookAt(Vector3.new(0, 2.7, 5.4), Vector3.new(0, 2.5, 0))
+        Vp.CurrentCamera = Cam
         Highlight = Instance.new("Highlight")
         Highlight.Adornee = Rig
         Highlight.Parent = Rig
@@ -317,9 +329,9 @@ do
     local Vp = workspace.CurrentCamera.ViewportSize
     Gui.Size = UDim2.fromOffset(math.min(300, Vp.X - 16), math.min(222, Vp.Y - 16))
     Gui.Position = UDim2.fromOffset(math.min(1260, math.max(0, Vp.X - Gui.Size.X.Offset - 8)), math.min(120, math.max(0, Vp.Y - Gui.Size.Y.Offset - 8)))
-    Gui.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    Gui.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
     Gui.BorderSizePixel = 0
-    Instance.new("UIStroke", Gui).Color = Color3.fromRGB(40, 40, 40)
+    Instance.new("UIStroke", Gui).Color = Color3.fromRGB(46, 46, 46)
 
     local function label(parent, text, pos, size, xalign)
         local l = Instance.new("TextLabel", parent)
@@ -334,9 +346,9 @@ do
 
     local Canvas = Instance.new("Frame", Gui)
     Canvas.Position = UDim2.fromOffset(34, 38); Canvas.Size = UDim2.fromOffset(240, 120)
-    Canvas.BackgroundColor3 = Color3.fromRGB(24, 24, 24); Canvas.BorderSizePixel = 0
+    Canvas.BackgroundColor3 = Color3.fromRGB(18, 18, 18); Canvas.BorderSizePixel = 0
     Canvas.ClipsDescendants = true
-    Instance.new("UIStroke", Canvas).Color = Color3.fromRGB(45, 45, 45)
+    Instance.new("UIStroke", Canvas).Color = Color3.fromRGB(52, 52, 52)
     for _, v in ipairs({0, 20, 40, 60, 80, 100}) do
         label(Gui, tostring(v), UDim2.fromOffset(6, 38 + 120 - v * 1.2 - 6), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Right)
         label(Gui, tostring(v), UDim2.fromOffset(34 + v * 2.4 - 8, 38 + 124), UDim2.fromOffset(22, 12), Enum.TextXAlignment.Center)
@@ -386,13 +398,17 @@ do
         end
         for idx, p in ipairs(Points) do
             local h = Instance.new("TextButton", HandleHolder)
-            h.Size = UDim2.fromOffset(7, 7); h.BorderSizePixel = 0
-            h.BackgroundColor3 = Color3.fromRGB(230, 230, 230); h.Text = ""
-            h.Position = UDim2.fromOffset(p.X * 2.4 - 3, (100 - p.Y) * 1.2 - 3)
-            h.MouseButton1Down:Connect(function()
+            h.Size = UDim2.fromOffset(16, 16); h.BorderSizePixel = 0
+            h.BackgroundTransparency = 1; h.Text = ""
+            local dot = Instance.new("Frame", h)
+            dot.Size = UDim2.fromOffset(7, 7); dot.AnchorPoint = Vector2.new(0.5, 0.5)
+            dot.Position = UDim2.fromScale(0.5, 0.5); dot.BackgroundColor3 = Color3.fromRGB(230, 230, 230); dot.BorderSizePixel = 0
+            h.Position = UDim2.fromOffset(p.X * 2.4 - 8, (100 - p.Y) * 1.2 - 8)
+            h.InputBegan:Connect(function(inp)
+                if inp.UserInputType ~= Enum.UserInputType.Touch and inp.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
                 local conn
                 conn = UIS.InputChanged:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseMovement then
+                    if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
                         local rel = Canvas.AbsolutePosition
                         p.X = math.clamp((inp.Position.X - rel.X) / 2.4, 0, 100)
                         p.Y = math.clamp(100 - (inp.Position.Y - rel.Y) / 1.2, 0, 100)
@@ -401,7 +417,7 @@ do
                 end)
                 local done
                 done = UIS.InputEnded:Connect(function(inp)
-                    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                         conn:Disconnect(); done:Disconnect()
                     end
                 end)
@@ -413,7 +429,7 @@ do
         local b = Instance.new("TextButton", Gui)
         b.FontFace = Library.Font; b.TextSize = 11; b.Text = text
         b.TextColor3 = Color3.fromRGB(200, 200, 200)
-        b.BackgroundColor3 = Color3.fromRGB(28, 28, 28); b.BorderSizePixel = 0
+        b.BackgroundColor3 = Color3.fromRGB(26, 26, 26); b.BorderSizePixel = 0
         b.Position = UDim2.fromOffset(x, 174); b.Size = UDim2.fromOffset(w, 20)
         Instance.new("UIStroke", b).Color = Color3.fromRGB(50, 50, 50)
         b.MouseButton1Click:Connect(fn)
@@ -422,7 +438,7 @@ do
     local NameBox = Instance.new("TextBox", Gui)
     NameBox.FontFace = Library.Font; NameBox.TextSize = 11; NameBox.PlaceholderText = "fuck you kid."
     NameBox.Text = ""; NameBox.TextColor3 = Color3.fromRGB(200, 200, 200)
-    NameBox.BackgroundColor3 = Color3.fromRGB(28, 28, 28); NameBox.BorderSizePixel = 0
+    NameBox.BackgroundColor3 = Color3.fromRGB(26, 26, 26); NameBox.BorderSizePixel = 0
     NameBox.Position = UDim2.fromOffset(6, 174); NameBox.Size = UDim2.fromOffset(130, 20)
     Instance.new("UIStroke", NameBox).Color = Color3.fromRGB(50, 50, 50)
     button("add", 142, 70, function()
@@ -443,21 +459,21 @@ do
     -- drag window by title area
     local dragStart, startPos, dragging
     Gui.InputBegan:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 and inp.Position.Y - Gui.AbsolutePosition.Y < 36 then
+        if (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) and inp.Position.Y - Gui.AbsolutePosition.Y < 36 then
             dragging = true; dragStart = inp.Position; startPos = Gui.Position
         end
     end)
     UIS.InputChanged:Connect(function(inp)
-        if dragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+        if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
             local d = inp.Position - dragStart
             Gui.Position = UDim2.fromOffset(startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
         end
     end)
     UIS.InputEnded:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then dragging = false end
     end)
     Canvas.InputBegan:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             local rel = Canvas.AbsolutePosition
             table.insert(Points, {
                 X = math.clamp((inp.Position.X - rel.X) / 2.4, 0, 100),
