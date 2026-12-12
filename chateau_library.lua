@@ -2288,7 +2288,7 @@ Library.Window = function(Self, Params)
 
     local TabBar = New("Frame", {
         Parent = Content,
-        Position = Window.Sidebar and UDim2.fromOffset(1, 18) or UDim2.fromOffset(1, 1),
+        Position = Window.Sidebar and UDim2.fromOffset(1, 22) or UDim2.fromOffset(1, 1),
         Size = Window.Sidebar and UDim2.new(0, 92, 1, -42) or UDim2.new(1, -2, 0, 14),
         BackgroundTransparency = 0,
         ZIndex = 2,
@@ -2314,7 +2314,7 @@ Library.Window = function(Self, Params)
     local PagesHolder = New("Frame", {
         Parent = Content,
         BackgroundTransparency = 1,
-        Position = Window.Sidebar and UDim2.fromOffset(6 + 92 + 2, 18) or UDim2.fromOffset(6, 18),
+        Position = Window.Sidebar and UDim2.fromOffset(6 + 92 + 2, 22) or UDim2.fromOffset(6, 18),
         Size = Window.Sidebar and UDim2.new(1, -(12 + 92 + 2), 1, -36) or UDim2.new(1, -12, 1, -36),
     })
 
@@ -2473,10 +2473,12 @@ Library.Page = function(Self, Params)
             Position = SideBySide and UDim2.new((Index - 1) / Page.ColumnCount, 0, 0, 0) or UDim2.new(0, 0, Index == 1 and 0 or 0.5, 0),
             Size = SideBySide and UDim2.new(1 / Page.ColumnCount, 0, 1, 0) or UDim2.new(1, 0, 0.5, 0),
             CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
             ScrollingDirection = Enum.ScrollingDirection.Y,
-            ScrollBarThickness = 0,
+            ScrollBarThickness = 3,
             Active = true,
         })
+        Themed(function() Scroll.ScrollBarImageColor3 = Theme["Element Accent"] end)
 
         Connect(Scroll:GetPropertyChangedSignal("CanvasPosition"), function()
             Library:CloseAll()
@@ -2616,8 +2618,8 @@ Library.Section = function(Self, Params)
         Size = UDim2.new(1, -4, 0, Section.Height),
         BackgroundTransparency = 0,
     })
-    Themed(function() Frame.BackgroundColor3 = Theme.Background end)
-    Outline(Frame, "Outline", true)
+    Themed(function() Frame.BackgroundColor3 = Theme.Window end)
+    Outline(Frame, "Border", true)
     Shade(Frame, 90)
 
     local Accent = Highlight(Frame, "Background")
@@ -2641,6 +2643,7 @@ Library.Section = function(Self, Params)
     TitleGradient(Title)
 
     local Body = New("ScrollingFrame", {
+        Active = false,
         Parent = Frame,
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(6, 18),
@@ -3345,8 +3348,14 @@ Library.Dropdown = function(Self, Params)
         BackgroundTransparency = 0,
         LayoutOrder = 2,
     })
-    Themed(function() Box.BackgroundColor3 = Theme.Window end)
-    Outline(Box)
+    Themed(function() Box.BackgroundColor3 = Theme.Background end)
+    New("UIStroke", {
+        Parent = Box,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Color = Color3.fromRGB(52, 52, 52),
+        Thickness = 1,
+        BorderStrokePosition = StrokeInner,
+    })
 
     local ValueLabel = New("TextLabel", {
         Parent = Box,
@@ -3373,7 +3382,13 @@ Library.Dropdown = function(Self, Params)
         Size = UDim2.fromOffset(100, 26),
     })
     Themed(function() Popup.BackgroundColor3 = Theme.Window end)
-    Outline(Popup)
+    New("UIStroke", {
+        Parent = Popup,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Color = Color3.fromRGB(52, 52, 52),
+        Thickness = 1,
+        BorderStrokePosition = StrokeInner,
+    })
 
     local Scroll = New("ScrollingFrame", {
         Parent = Popup,
@@ -3411,7 +3426,7 @@ Library.Dropdown = function(Self, Params)
     end
 
     local function PopupHeight()
-        return math.clamp(OptionCount() * 21 + 5, 26, 200)
+        return math.clamp(OptionCount() * 17 + 4, 22, 200)
     end
 
     local function ValueText()
