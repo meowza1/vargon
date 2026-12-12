@@ -894,7 +894,7 @@ function Library:Window(params)
         win.IsOpen = open and true or false
         Library.MenuOpen = win.IsOpen
         main.Visible = win.IsOpen
-        if Library.WatermarkObject then Library.WatermarkObject.Frame.Visible = win.IsOpen or Library._wmForced end
+        if Library.WatermarkObject then Library.WatermarkObject.Frame.Visible = win.IsOpen and Library._wmForced ~= false end
         if Library.KeyList then Library.KeyList.Frame.Visible = win.IsOpen and Library._keylistOn ~= false end
         if Library.ConfigWindow then Library.ConfigWindow.Frame.Visible = win.IsOpen and Library._cfgwinOn ~= false end
         if not win.IsOpen then Library:CloseAll() end
