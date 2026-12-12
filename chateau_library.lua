@@ -77,8 +77,8 @@ local function rich(c) return string.format("rgb(%d,%d,%d)", math.floor(c.R*255+
 
 local function new(cls, props)
     local o = Instance.new(cls)
-    o.BorderSizePixel = 0
     if o:IsA("GuiObject") then
+        o.BorderSizePixel = 0
         if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
             o.FontFace = Library.Font
             o.TextSize = Library.FontSize
