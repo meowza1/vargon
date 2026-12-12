@@ -2495,10 +2495,12 @@ Library.Page = function(Self, Params)
         end)
         Connect(UserInputService.InputChanged, function(Input)
             if not ColDragging then return end
+            if Library.HoldScroll then ColDragging = false; return end
             if Input.UserInputType ~= Enum.UserInputType.Touch and Input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
             local Dy = Input.Position.Y - ColLastY
             ColLastY = Input.Position.Y
-            Scroll.CanvasPosition = Vector2.new(Scroll.CanvasPosition.X, Scroll.CanvasPosition.Y - Dy)
+            local MaxY = math.max(0, Scroll.AbsoluteCanvasSize.Y - Scroll.AbsoluteSize.Y)
+            Scroll.CanvasPosition = Vector2.new(Scroll.CanvasPosition.X, math.clamp(Scroll.CanvasPosition.Y - Dy, 0, MaxY))
         end)
         Connect(UserInputService.InputEnded, function(Input)
             if Input.UserInputType == Enum.UserInputType.Touch or Input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -2528,7 +2530,7 @@ Library.Page = function(Self, Params)
                 end
             end
 
-            Scroll.CanvasSize = UDim2.fromOffset(0, math.max(Y - 4, 0))
+            -- canvas size owned by AutomaticCanvasSize; nothing to set here
         end
 
         return Data
@@ -3874,7 +3876,7 @@ local function ConfigPath(Name)
 end
 
 local function BuildConfigWindow(Window)
-    local WindowSize = Window.Size
+    local WindowSize = (type(Window) == "table" and Window.Size) or UDim2.fromOffset(560, 600)
 
     local Frame = New("Frame", {
         Parent = Library.Holder,
@@ -4099,7 +4101,10 @@ local function BuildConfigWindow(Window)
 end
 
 Library.InitWindow = function(Self)
-    local Window = Self.Window or Self
+    local Window = Self
+    if not (type(Self) == "table" and Self.Items and Self.Items.MainFrame) then
+        Window = Library.WindowObject or Self
+    end
 
     Library.ConfigWindow = BuildConfigWindow(Window)
 
