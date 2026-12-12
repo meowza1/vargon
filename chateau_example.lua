@@ -36,9 +36,13 @@ local Boxes = Visuals:Section({ Name = "boxes", Side = 1 })
 Boxes:Toggle({ Name = "box", Flag = "ch_box", Default = false })
     :Colorpicker({ Flag = "ch_boxcolor", Default = Color3.fromRGB(255, 255, 255) })
 
-local Skel = Visuals:Section({ Name = "skeleton tracers", Side = 1 })
+local Skel = Visuals:Section({ Name = "skeleton", Side = 1 })
 Skel:Toggle({ Name = "skeleton", Flag = "ch_skeleton", Default = false })
     :Colorpicker({ Flag = "ch_skelcolor", Default = Color3.fromRGB(255, 255, 255) })
+
+local Tracers = Visuals:Section({ Name = "tracers", Side = 1 })
+Tracers:Toggle({ Name = "tracer", Flag = "ch_tracer", Default = false })
+    :Colorpicker({ Flag = "ch_tracercolor", Default = Color3.fromRGB(255, 80, 80) })
 
 local Chams = Visuals:Section({ Name = "chams highlight", Side = 1 })
 Chams:Toggle({ Name = "ptsmchams", Flag = "ch_chams", Default = true })
@@ -76,31 +80,207 @@ Info:Toggle({ Name = "health glow", Flag = "ch_hbglow", Default = true })
 Info:Toggle({ Name = "glow follows bar", Flag = "ch_hbglowfollow", Default = true })
 Info:Toggle({ Name = "glow on fill only", Flag = "ch_hbglowfill", Default = true })
 
--- ══ detached ESP preview window (image: separate window, right of main) ══
-local Preview = Library:EspPreview({ Name = "preview" })
+-- ══ ESP preview: ViewportFrame viewmodel of YOUR character, inside column 3 (image) ══
+-- ScreenGui overlays only (no Drawing): box / health bar / name / distance / skeleton / chams.
+-- Refreshes from Flags every ~100ms, so toggling any ESP option updates it live.
 local PrevCtl = Visuals:Section({ Name = "preview", Side = 3 })
-PrevCtl:Toggle({
-    Name = "esp preview", Flag = "ch_preview_on", Default = true,
-    Callback = function(v) Preview:SetVisibility(v) end,
-})
-PrevCtl:Dropdown({ Name = "model", Flag = "ch_preview_model", Items = { "player", "npc", "custom" }, Default = "player",
-    Callback = function(v)
-        if v == "player" then Preview:SetImage("rbxassetid://89494888821949") end
-    end })
-PrevCtl:Textbox({ Name = "model name", Flag = "ch_preview_name", Placeholder = "radiuspsychosoul", Finished = true,
-    Callback = function(v) Preview:SetUsername(v) end })
-PrevCtl:Textbox({ Name = "model id", Flag = "ch_preview_id", Placeholder = "1250761026108118", Numeric = true, Finished = true,
-    Callback = function(v)
-        local id = tonumber(v)
-        if id then
-            local ok, thumb = pcall(function()
-                return game:GetService("Players"):GetUserThumbnailAsync(id, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
-            end)
-            if ok and thumb then Preview:SetImage(thumb) end
+
+local Preview = {}
+do
+    local Players = game:GetService("Players")
+    local LocalPlayer = Players.LocalPlayer
+    local Accent = Color3.fromRGB(150, 160, 85)
+
+    local Vp = Instance.new("ViewportFrame")
+    Vp.Parent = PrevCtl.Container
+    Vp.LayoutOrder = 1
+    Vp.Size = UDim2.new(1, 0, 0, 190)
+    Vp.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+    Vp.BorderSizePixel = 0
+    Vp.Ambient = Color3.fromRGB(180, 180, 180)
+    Vp.LightDirection = Vector3.new(-1, -1, -1)
+    Instance.new("UIStroke", Vp).Color = Color3.fromRGB(45, 45, 45)
+
+    local World = Instance.new("WorldModel", Vp)
+    local Cam = Instance.new("Camera", Vp)
+    Cam.FieldOfView = 45
+    Cam.CFrame = CFrame.lookAt(Vector3.new(0, 2.6, 5.2), Vector3.new(0, 2.4, 0))
+    Vp.CurrentCamera = Cam
+
+    local function overlay(cls, props)
+        local o = Instance.new(cls, Vp)
+        for k, v in pairs(props) do o[k] = v end
+        return o
+    end
+    local NameLabel = overlay("TextLabel", { BackgroundTransparency = 1, FontFace = Library.Font, TextSize = 12,
+        TextColor3 = Color3.fromRGB(255, 255, 255), Text = LocalPlayer.Name,
+        AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.new(0.9, 0, 0, 14) })
+    local DistLabel = overlay("TextLabel", { BackgroundTransparency = 1, FontFace = Library.Font, TextSize = 11,
+        TextColor3 = Color3.fromRGB(255, 255, 255), Text = "12m",
+        AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(0.9, 0, 0, 14) })
+    local BoxFrame = overlay("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.4, 0.8) })
+    local BoxStroke = Instance.new("UIStroke", BoxFrame)
+    BoxStroke.Thickness = 1
+
+    local HbBack = overlay("Frame", { BackgroundColor3 = Color3.fromRGB(10, 10, 10), BorderSizePixel = 0,
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -34, 0.52, 0), Size = UDim2.fromOffset(3, 90) })
+    local HbFill = Instance.new("Frame", HbBack)
+    HbFill.BackgroundColor3 = Color3.fromRGB(80, 255, 80); HbFill.BorderSizePixel = 0
+    HbFill.AnchorPoint = Vector2.new(0.5, 1); HbFill.Position = UDim2.fromScale(0.5, 1); HbFill.Size = UDim2.fromScale(1, 1)
+    local HbNum = overlay("TextLabel", { BackgroundTransparency = 1, FontFace = Library.Font, TextSize = 10,
+        TextColor3 = Color3.fromRGB(255, 255, 255), Text = "100",
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -34, 0.52, 0), Size = UDim2.fromOffset(40, 12) })
+
+    local SkelHolder = Instance.new("Frame", Vp)
+    SkelHolder.BackgroundTransparency = 1; SkelHolder.Size = UDim2.fromScale(1, 1)
+
+    local Rig, RigHum, Highlight, EmoteTrack
+    local function flagColor(name, fallback)
+        local v = Library.Flags[name]
+        if type(v) == "Color3" then return v end
+        if type(v) == "table" and type(v.Color) == "Color3" then return v.Color end
+        return fallback
+    end
+    function Preview:BuildRig()
+        if Rig then Rig:Destroy() end
+        local Char = LocalPlayer.Character
+        if not Char then return end
+        Rig = Char:Clone()
+        for _, d in ipairs(Rig:GetDescendants()) do
+            if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ModuleScript") then d:Destroy() end
+            if d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false end
         end
-    end })
+        RigHum = Rig:FindFirstChildOfClass("Humanoid")
+        if RigHum then
+            RigHum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+            for _, t in ipairs(RigHum:GetPlayingAnimationTracks()) do t:Stop() end
+        end
+        Rig:PivotTo(CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(0, 0, -1)))
+        Rig.Parent = World
+        Highlight = Instance.new("Highlight")
+        Highlight.Adornee = Rig
+        Highlight.Parent = Rig
+        if EmoteTrack then EmoteTrack:Stop(); EmoteTrack = nil end
+        if Library.Flags["ch_preview_emoteid"] and Library.Flags["ch_preview_emoteid"] ~= "" then
+            Preview:PlayEmote(Library.Flags["ch_preview_emoteid"])
+        end
+        Preview:Refresh()
+    end
+    function Preview:PlayEmote(id)
+        if not RigHum then return end
+        local Animator = RigHum:FindFirstChildOfClass("Animator") or RigHum:WaitForChild("Animator", 2)
+        if not Animator then return end
+        local Anim = Instance.new("Animation")
+        Anim.AnimationId = tostring(id):match("^rbxassetid://") and tostring(id) or ("rbxassetid://" .. tostring(id))
+        local ok, track = pcall(function() return Animator:LoadAnimation(Anim) end)
+        if ok and track then
+            if EmoteTrack then EmoteTrack:Stop() end
+            EmoteTrack = track
+            EmoteTrack.Looped = Library.Flags["ch_preview_loop"] == true
+            EmoteTrack.SpeedAdjustment = tonumber(Library.Flags["ch_preview_emotespeed"]) or 1
+            EmoteTrack:Play()
+        end
+    end
+
+    local BONES = { {"Head","UpperTorso"}, {"UpperTorso","LowerTorso"}, {"UpperTorso","LeftUpperArm"},
+        {"LeftUpperArm","LeftLowerArm"}, {"LeftLowerArm","LeftHand"}, {"UpperTorso","RightUpperArm"},
+        {"RightUpperArm","RightLowerArm"}, {"RightLowerArm","RightHand"}, {"LowerTorso","LeftUpperLeg"},
+        {"LeftUpperLeg","LeftLowerLeg"}, {"LeftLowerLeg","LeftFoot"}, {"LowerTorso","RightUpperLeg"},
+        {"RightUpperLeg","RightLowerLeg"}, {"RightLowerLeg","RightFoot"} }
+    local function segLine(a, b, color)
+        local s = Instance.new("Frame", SkelHolder)
+        s.BackgroundColor3 = color; s.BorderSizePixel = 0
+        local dx, dy = b.X - a.X, b.Y - a.Y
+        s.Size = UDim2.fromOffset(math.sqrt(dx*dx + dy*dy), 1)
+        s.AnchorPoint = Vector2.new(0.5, 0.5)
+        s.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+        s.Rotation = math.deg(math.atan2(dy, dx))
+    end
+
+    function Preview:Refresh()
+        if not Rig then return end
+        local F = Library.Flags
+        -- name / distance
+        NameLabel.Visible = F["ch_name"] == true
+        NameLabel.Text = (F["ch_preview_nametext"] and F["ch_preview_nametext"] ~= "") and F["ch_preview_nametext"] or LocalPlayer.Name
+        NameLabel.TextColor3 = flagColor("ch_namecolor", Color3.fromRGB(255, 255, 255))
+        NameLabel.TextSize = tonumber(F["ch_textsize"]) or 12
+        DistLabel.Visible = F["ch_distance"] == true
+        DistLabel.Text = tostring(F["ch_preview_mdist"] or 12) .. "m"
+        DistLabel.TextColor3 = flagColor("ch_distcolor", Color3.fromRGB(255, 255, 255))
+        -- box
+        BoxFrame.Visible = F["ch_box"] == true
+        BoxStroke.Color = flagColor("ch_boxcolor", Color3.fromRGB(255, 255, 255))
+        -- health bar (from rig humanoid)
+        local ShowHb = F["ch_healthbar"] == true
+        local SideRight = F["ch_hbside"] == "right"
+        HbBack.Visible, HbNum.Visible = ShowHb, F["ch_healthnum"] == true
+        HbBack.Position = UDim2.new(0.5, SideRight and 34 or -34, 0.52, 0)
+        HbNum.Position = UDim2.new(0.5, SideRight and 46 or -46, 0.52, 0)
+        HbBack.Size = UDim2.fromOffset(tonumber(F["ch_hbwidth"]) or 3, 90)
+        if RigHum then
+            local pct = math.clamp(RigHum.Health / math.max(1, RigHum.MaxHealth), 0, 1)
+            HbFill.Size = UDim2.fromScale(1, pct)
+            HbFill.BackgroundColor3 = F["ch_hbshader"] and Color3.fromRGB(255,255,255):Lerp(Color3.fromRGB(255,0,0), 1-pct) or flagColor("ch_hbcolor", Color3.fromRGB(80,255,80))
+            HbNum.Text = tostring(math.floor(RigHum.Health + 0.5))
+            HbNum.TextColor3 = flagColor("ch_hncolor", Color3.fromRGB(255,255,255))
+        end
+        if F["ch_hbglow"] == true then
+            HbFill.BackgroundColor3 = HbFill.BackgroundColor3:Lerp(flagColor("ch_hbglowcolor", Accent), 0.25)
+        end
+        -- chams highlight
+        if Highlight then
+            Highlight.Enabled = F["ch_chams"] == true
+            Highlight.FillColor = flagColor("ch_chamscolor", Color3.fromRGB(96,160,255))
+            Highlight.FillTransparency = (tonumber(F["ch_chamstrans"]) or 0) / 100 * 0.8
+            Highlight.DepthMode = (F["ch_throughwalls"] == true) and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+        end
+        -- skeleton (ScreenGui lines projected through viewport camera)
+        SkelHolder:ClearAllChildren()
+        if F["ch_skeleton"] == true and Vp.AbsoluteSize.X > 0 then
+            local col = flagColor("ch_skelcolor", Color3.fromRGB(255,255,255))
+            for _, pair in ipairs(BONES) do
+                local a, b = Rig:FindFirstChild(pair[1], true), Rig:FindFirstChild(pair[2], true)
+                if a and b then
+                    local pa = Cam:WorldToViewportPoint(a.Position)
+                    local pb = Cam:WorldToViewportPoint(b.Position)
+                    if pa.Z > 0 and pb.Z > 0 then
+                        segLine(Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y), col)
+                    end
+                end
+            end
+        end
+    end
+
+    Preview.Viewport = Vp
+    function Preview:GetTrack() return EmoteTrack end
+    task.defer(function() Preview:BuildRig() end)
+    LocalPlayer.CharacterAdded:Connect(function()
+        task.wait(0.5)
+        Preview:BuildRig()
+    end)
+    local last = 0
+    game:GetService("RunService").Heartbeat:Connect(function()
+        local now = os.clock()
+        if now - last >= 0.1 then
+            last = now
+            if EmoteTrack then
+                EmoteTrack.SpeedAdjustment = tonumber(Library.Flags["ch_preview_emotespeed"]) or 1
+            end
+            Preview:Refresh()
+        end
+    end)
+    _G.ChateauPreview = Preview
+end
+
+PrevCtl:Textbox({ Name = "name text", Flag = "ch_preview_nametext", Placeholder = game:GetService("Players").LocalPlayer.Name, Finished = true })
+PrevCtl:Textbox({ Name = "emote id", Flag = "ch_preview_emoteid", Placeholder = "507766666", Numeric = true, Finished = true,
+    Callback = function(v) if v ~= "" then Preview:PlayEmote(v) end end })
+PrevCtl:Slider({ Name = "distance", Flag = "ch_preview_mdist", Min = 0, Max = 100, Default = 12, Decimals = 0, Suffix = "m" })
 PrevCtl:Slider({ Name = "emote speed", Flag = "ch_preview_emotespeed", Min = 0.1, Max = 3, Default = 1.05, Decimals = 0.01, Suffix = "x" })
-PrevCtl:Toggle({ Name = "loop emote", Flag = "ch_preview_loop", Default = true })
+PrevCtl:Toggle({ Name = "loop emote", Flag = "ch_preview_loop", Default = true,
+    Callback = function(v) local t = Preview:GetTrack(); if t then t.Looped = v end end })
 
 -- ══ misc ══
 local Exploits = Misc:Section({ Name = "exploits", Side = 1 })
