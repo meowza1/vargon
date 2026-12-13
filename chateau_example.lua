@@ -5,12 +5,8 @@
 
 -- pair file: vargon/chateau_library.lua (theme + TahomaBold baked in, no ChangeTheme needed)
 local LIB_URL = "https://raw.githubusercontent.com/meowza1/vargon/main/chateau_library.lua"
-local Library
-if readfile and isfile and isfile("chateau_library.lua") then
-    Library = loadstring(readfile("chateau_library.lua"))()
-else
-    Library = loadstring(game:HttpGet(LIB_URL .. "?v=" .. tostring(os.time())))()
-end
+-- always load the GitHub (fixed) version; no local-file preference
+local Library = loadstring(game:HttpGet(LIB_URL .. "?v=" .. tostring(os.time())))()
 
 -- AutoFit (default true): library clamps this to the real screen at launch + on resize/rotate.
 -- No guessed px values: it reads CurrentCamera.ViewportSize minus GuiService inset at runtime.
