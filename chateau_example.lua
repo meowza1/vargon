@@ -9,7 +9,7 @@ local Library
 if readfile and isfile and isfile("chateau_library.lua") then
     Library = loadstring(readfile("chateau_library.lua"))()
 else
-    Library = loadstring(game:HttpGet(LIB_URL))()
+    Library = loadstring(game:HttpGet(LIB_URL .. "?v=" .. tostring(os.time())))()
 end
 
 -- AutoFit (default true): library clamps this to the real screen at launch + on resize/rotate.
@@ -270,21 +270,11 @@ do
         BoxFrame.Visible = F["ch_box"] == true
         BoxStroke.Color = flagColor("ch_boxcolor", Color3.fromRGB(255, 255, 255))
         local Rect
-        if Rig and Vp.AbsoluteSize.X > 40 then
-            local ok, cf, size = pcall(function() return Rig:GetBoundingBox() end)
-            if ok and cf then
-                local minX, minY, maxX, maxY, valid = math.huge, math.huge, -math.huge, -math.huge, true
-                for xi = -1, 1, 2 do for yi = -1, 1, 2 do for zi = -1, 1, 2 do
-                    local corner = cf * Vector3.new(size.X/2*xi, size.Y/2*yi, size.Z/2*zi)
-                    local sp = project(corner)
-                    if not sp then valid = false break end
-                    minX, maxX = math.min(minX, sp.X), math.max(maxX, sp.X)
-                    minY, maxY = math.min(minY, sp.Y), math.max(maxY, sp.Y)
-                end end end
-                if valid and maxX > minX and maxY > minY and (maxX - minX) < Vp.AbsoluteSize.X * 0.95 and (maxY - minY) < Vp.AbsoluteSize.Y * 0.98 then
-                    Rect = { X = minX, Y = minY, W = maxX - minX, H = maxY - minY, CX = (minX + maxX) / 2, CY = (minY + maxY) / 2 }
-                end
-            end
+        if Vp.AbsoluteSize.X > 40 and Vp.AbsoluteSize.Y > 40 then
+            local bw, bh = Vp.AbsoluteSize.X * 0.44, Vp.AbsoluteSize.Y * 0.8
+            local cx = Vp.AbsoluteSize.X / 2
+            local top = math.max(20, Vp.AbsoluteSize.Y * 0.1)
+            Rect = { X = cx - bw / 2, Y = top, W = bw, H = bh, CX = cx, CY = top + bh / 2 }
         end
         if Rect then
             BoxFrame.AnchorPoint = Vector2.new(0, 0)
@@ -340,7 +330,9 @@ do
                 local a, b = Rig:FindFirstChild(pair[1], true), Rig:FindFirstChild(pair[2], true)
                 if a and b then
                     local pa, pb = project(a.Position), project(b.Position)
-                    if pa and pb then
+                    if pa and pb and pa.X > -20 and pa.Y > -20 and pb.X > -20 and pb.Y > -20
+                        and pa.X < Vp.AbsoluteSize.X + 20 and pa.Y < Vp.AbsoluteSize.Y + 20
+                        and pb.X < Vp.AbsoluteSize.X + 20 and pb.Y < Vp.AbsoluteSize.Y + 20 then
                         segLine(pa, pb, col)
                     end
                 end
