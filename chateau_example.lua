@@ -111,7 +111,6 @@ do
         floor.Anchored = true; floor.CanCollide = false; floor.CanQuery = false
         floor.Material = Enum.Material.SmoothPlastic
         floor.Color = Color3.fromRGB(18, 18, 18)
-        floor.BorderSizePixel = 0
         for i = -6, 6 do
             local gx = Instance.new("Part", World)
             gx.Size = Vector3.new(0.07, 0.04, 24); gx.Position = Vector3.new(i * 2, 0.02, 0)
@@ -217,6 +216,7 @@ do
             model = built
         elseif descOverride then
             warn("[chateau preview] could not build model from description")
+            Rig, RigHum = nil, nil
             return
         else
             model = Char:Clone()
