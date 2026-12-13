@@ -460,24 +460,26 @@ local function attachColorpicker(host, subParent, data)
     local col = { Flag = flag, Color = data.Default or data.default or Color3.new(1, 1, 1), Alpha = data.Alpha or data.alpha or 0,
         Callback = data.Callback or data.callback or function() end }
     col.HexValue = hexColor(col.Color)
-    local chip = new("TextButton", { Parent = subParent, Size = UDim2.fromOffset(24, 10), Text = "", LayoutOrder = nextOrder() })
+
+    local chip = new("TextButton", { Parent = subParent, Size = UDim2.fromOffset(20, 9), Text = "", LayoutOrder = nextOrder(), ZIndex = 6 })
     themed(function()
         chip.BackgroundColor3 = col.Color
         chip.BackgroundTransparency = col.Alpha
     end)
     stroke(chip, "Button Outline", 1)
-    local popup = new("Frame", { Parent = PopupHolder, Size = UDim2.fromOffset(190, 0), AutomaticSize = Enum.AutomaticSize.Y,
-        Visible = false, ZIndex = 55 })
+
+    -- fixed-size popup, absolute rows (no AutomaticSize guessing)
+    local popup = new("Frame", { Parent = PopupHolder, Size = UDim2.fromOffset(186, 176), Visible = false, ZIndex = 55 })
     themed(function() popup.BackgroundColor3 = Theme.Window end)
     stroke(popup, "Border", 1)
-    pad(popup, 8, 6, 8, 8)
-    list(popup, Enum.FillDirection.Vertical, 4)
-    local head = new("TextLabel", { Parent = popup, Size = UDim2.new(1, 0, 0, 13), BackgroundTransparency = 1,
-        TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 1 })
+
+    local head = new("TextLabel", { Parent = popup, Position = UDim2.fromOffset(8, 5), Size = UDim2.new(1, -16, 0, 12),
+        BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 56 })
     themed(function() head.TextColor3 = Theme.Text end)
-    local preview = new("Frame", { Parent = popup, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 2 })
+    local preview = new("Frame", { Parent = popup, Position = UDim2.fromOffset(8, 20), Size = UDim2.new(1, -16, 0, 15), ZIndex = 56 })
     stroke(preview, "Button Outline", 1)
     themed(function() preview.BackgroundColor3 = col.Color; preview.BackgroundTransparency = col.Alpha end)
+
     local function apply(fire)
         col.HexValue = hexColor(col.Color)
         chip.BackgroundColor3 = col.Color; chip.BackgroundTransparency = col.Alpha
@@ -486,50 +488,53 @@ local function attachColorpicker(host, subParent, data)
         Flags[flag] = col
         if fire then safeCall(col.Callback, col.Color, col.Alpha) end
     end
-    local sliders = {}
-    local function row(name, min, max, get, setv, dec, suffix)
-        local wrap = new("Frame", { Parent = popup, Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, LayoutOrder = nextOrder() })
-        local lt = new("TextLabel", { Parent = wrap, Size = UDim2.new(1, 0, 0, 10), BackgroundTransparency = 1,
-            TextXAlignment = Enum.TextXAlignment.Left, Text = name })
+
+    local function row(idx, name, min, max, get, setv, dec)
+        local y = 42 + (idx - 1) * 32
+        local lt = new("TextLabel", { Parent = popup, Position = UDim2.fromOffset(8, y), Size = UDim2.new(0.5, 0, 0, 11),
+            BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Text = name, ZIndex = 56 })
         themed(function() lt.TextColor3 = Theme["Dim Text"] end)
-        local val = new("TextLabel", { Parent = wrap, Size = UDim2.new(1, 0, 0, 10), BackgroundTransparency = 1,
-            TextXAlignment = Enum.TextXAlignment.Right, Text = "" })
+        local val = new("TextLabel", { Parent = popup, Position = UDim2.fromOffset(80, y), Size = UDim2.new(1, -88, 0, 11),
+            BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 56 })
         themed(function() val.TextColor3 = Theme.Text end)
-        local sl = makeSlider(wrap, { Min = min, Max = max, Value = get(), Decimals = dec,
-            OnChange = function(v) setv(v); val.Text = tostring(v) .. (suffix or ""); apply(true) end })
-        sl.Root.Position = UDim2.fromOffset(0, 12)
-        sliders[name] = sl
-        val.Text = tostring(sl.Value) .. (suffix or "")
+        local holder = new("Frame", { Parent = popup, Position = UDim2.fromOffset(8, y + 12), Size = UDim2.new(1, -16, 0, 12),
+            BackgroundTransparency = 1, ZIndex = 56 })
+        local sl = makeSlider(holder, { Min = min, Max = max, Value = get(), Decimals = dec,
+            OnChange = function(v) setv(v); val.Text = tostring(v); apply(true) end })
+        val.Text = tostring(sl.Value)
         return sl
     end
-    row("R", 0, 255, function() return math.floor(col.Color.R * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(v, math.floor(col.Color.G*255+0.5), math.floor(col.Color.B*255+0.5)) end, 0)
-    row("G", 0, 255, function() return math.floor(col.Color.G * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(math.floor(col.Color.R*255+0.5), v, math.floor(col.Color.B*255+0.5)) end, 0)
-    row("B", 0, 255, function() return math.floor(col.Color.B * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(math.floor(col.Color.R*255+0.5), math.floor(col.Color.G*255+0.5), v) end, 0)
-    row("Alpha", 0, 1, function() return col.Alpha end, function(v) col.Alpha = v end, 2)
+    row(1, "R", 0, 255, function() return math.floor(col.Color.R * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(v, math.floor(col.Color.G*255+0.5), math.floor(col.Color.B*255+0.5)) end, 0)
+    row(2, "G", 0, 255, function() return math.floor(col.Color.G * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(math.floor(col.Color.R*255+0.5), v, math.floor(col.Color.B*255+0.5)) end, 0)
+    row(3, "B", 0, 255, function() return math.floor(col.Color.B * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(math.floor(col.Color.R*255+0.5), math.floor(col.Color.G*255+0.5), v) end, 0)
+    row(4, "Alpha", 0, 1, function() return col.Alpha end, function(v) col.Alpha = v end, 2)
     apply(false)
+
     function col:Set(color, alpha)
         if type(color) == "string" then
             local hex = color:gsub("#", "")
             local r, g, b = tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)
             if r and g and b then col.Color = Color3.fromRGB(r, g, b) end
-        elseif type(color) == "Color3" then col.Color = color end
+        elseif type(color) == "Color3" then
+            col.Color = color
+        end
         if alpha ~= nil then col.Alpha = alpha end
         apply(true)
-        -- refresh slider positions
-        for _, sl in pairs(sliders) do end
     end
     Library.SetFlags[flag] = function(v, a) col:Set(v, a) end
-    local entry = { frame = popup, anchor = chip }
-    table.insert(Library.Popups, entry)
+    table.insert(Library.Popups, { frame = popup, anchor = chip })
     connect(chip.MouseButton1Click, function()
         local open = not popup.Visible
         Library:CloseAll()
         popup.Visible = open
-        if open then
-            placePopup(popup, chip, 190)
-            task.defer(function() if popup.Visible then placePopup(popup, chip, popup.AbsoluteSize.Y > 0 and popup.AbsoluteSize.Y or 190) end end)
-        end
+        if open then placePopup(popup, chip, 176) end
     end)
+    -- fluent stacking: toggle:Colorpicker(a):Colorpicker(b):Colorpicker(c)
+    function col:Colorpicker(data2) return attachColorpicker(host, subParent, data2) end
+    function col:Keybind(data2)
+        data2 = data2 or {}; data2.Toggle = data2.Toggle or host
+        return attachKeybind(host, subParent, data2)
+    end
     return col
 end
 
