@@ -164,8 +164,11 @@ Library.PopupHolder = PopupHolder
 
 --#region Screen fit (mobile): real viewport every time, never guessed sizes
 function Library:GetScreenSize()
-    local cam = workspace.CurrentCamera
-    local vp = (cam and cam.ViewportSize) or Vector2.new(800, 600)
+    local vp = Holder.AbsoluteSize
+    if vp.X <= 0 or vp.Y <= 0 then
+        local cam = workspace.CurrentCamera
+        vp = (cam and cam.ViewportSize) or Vector2.new(800, 600)
+    end
     local inset = Vector2.zero
     local ok, ib = pcall(function() return GuiService:GetGuiInset() end)
     if ok and ib then inset = Vector2.new(ib.X, ib.Y) end
@@ -459,79 +462,131 @@ end
 local function attachColorpicker(host, subParent, data)
     data = data or {}
     local flag = data.Flag or data.flag or ("color_" .. nextOrder())
-    local col = { Flag = flag, Color = data.Default or data.default or Color3.new(1, 1, 1), Alpha = data.Alpha or data.alpha or 0,
-        Callback = data.Callback or data.callback or function() end }
+    local col = { Flag = flag, Hue = 0, Saturation = 0, Value = 1, Alpha = data.Alpha or data.alpha or 0,
+        Color = data.Default or data.default or Color3.new(1, 1, 1), Callback = data.Callback or data.callback or function() end }
     col.HexValue = hexColor(col.Color)
+    col.Hue, col.Saturation, col.Value = col.Color:ToHSV()
 
-    local chip = new("TextButton", { Parent = subParent, Size = UDim2.fromOffset(20, 9), Text = "", LayoutOrder = nextOrder(), ZIndex = 6 })
+    local chip = new("TextButton", { Parent = subParent, Size = UDim2.fromOffset(20, 10), Text = "", LayoutOrder = nextOrder(), ZIndex = 6 })
     themed(function()
         chip.BackgroundColor3 = col.Color
         chip.BackgroundTransparency = col.Alpha
     end)
     stroke(chip, "Button Outline", 1)
 
-    -- fixed-size popup, absolute rows (no AutomaticSize guessing)
-    local popup = new("Frame", { Parent = PopupHolder, Size = UDim2.fromOffset(186, 156), Visible = false, ZIndex = 55 })
+    local popup = new("Frame", { Parent = PopupHolder, Size = UDim2.fromOffset(190, 180), Visible = false, ZIndex = 55 })
     themed(function() popup.BackgroundColor3 = Theme.Window end)
     stroke(popup, "Border", 1)
 
-    local head = new("TextLabel", { Parent = popup, Position = UDim2.fromOffset(8, 5), Size = UDim2.new(1, -16, 0, 12),
-        BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 56 })
-    themed(function() head.TextColor3 = Theme.Text end)
-    local preview = new("Frame", { Parent = popup, Position = UDim2.fromOffset(8, 20), Size = UDim2.new(1, -16, 0, 15), ZIndex = 56 })
+    local palette = new("TextButton", { Parent = popup, Position = UDim2.fromOffset(6, 7), Size = UDim2.new(1, -34, 1, -34),
+        BackgroundTransparency = 1, Text = "", ZIndex = 56 })
+    themed(function() palette.BackgroundColor3 = Color3.fromHSV(col.Hue, 1, 1) end)
+    stroke(palette, "Button Outline", 1)
+    local satOverlay = new("Frame", { Parent = palette, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 57 })
+    new("UIGradient", { Parent = satOverlay, Transparency = NumberSequence.new(0, 1) })
+    local valOverlay = new("Frame", { Parent = palette, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 57 })
+    new("UIGradient", { Parent = valOverlay, Rotation = 90, Transparency = NumberSequence.new(1, 0) })
+    local palDrag = new("Frame", { Parent = palette, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(3, 3),
+        BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 58 })
+    local palDragStroke = new("UIStroke", { Parent = palDrag, Color = Color3.new(0, 0, 0), Thickness = 1 })
+
+    local hueBase = Color3.fromHSV(col.Hue, 1, 1)
+    local hueBar = new("TextButton", { Parent = popup, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 7),
+        Size = UDim2.new(0, 14, 1, -34), BackgroundColor3 = hueBase, Text = "", ZIndex = 56 })
+    stroke(hueBar, "Button Outline", 1)
+    new("UIGradient", { Parent = hueBar, Rotation = 90, Color = ColorSequence.new{
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+        ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
+        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 255, 255)),
+        ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
+        ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+    } })
+    local hueDrag = new("Frame", { Parent = hueBar, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.new(1, 0, 0, 1),
+        BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 58 })
+    new("UIStroke", { Parent = hueDrag, Color = Color3.new(0, 0, 0), Thickness = 1 })
+
+    local alphaBack = new("Frame", { Parent = popup, Position = UDim2.new(0, 6, 1, -20), Size = UDim2.new(1, -34, 0, 14), ZIndex = 56 })
+    themed(function() alphaBack.BackgroundColor3 = Theme.Background end)
+    stroke(alphaBack, "Button Outline", 1)
+    local alphaBar = new("TextButton", { Parent = alphaBack, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 57 })
+    new("UIGradient", { Parent = alphaBar, Transparency = NumberSequence.new(0, 1) })
+    local alphaDrag = new("Frame", { Parent = alphaBar, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0, 1, 1, 0),
+        BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 58 })
+    new("UIStroke", { Parent = alphaDrag, Color = Color3.new(0, 0, 0), Thickness = 1 })
+
+    local preview = new("Frame", { Parent = popup, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -6, 1, -6),
+        Size = UDim2.fromOffset(14, 14), ZIndex = 57 })
     stroke(preview, "Button Outline", 1)
-    themed(function() preview.BackgroundColor3 = col.Color; preview.BackgroundTransparency = col.Alpha end)
 
-    local function apply(fire)
+    local function update()
+        col.Color = Color3.fromHSV(col.Hue, col.Saturation, col.Value)
         col.HexValue = hexColor(col.Color)
-        chip.BackgroundColor3 = col.Color; chip.BackgroundTransparency = col.Alpha
-        preview.BackgroundColor3 = col.Color; preview.BackgroundTransparency = col.Alpha
-        head.Text = col.HexValue
-        Flags[flag] = col
-        if fire then safeCall(col.Callback, col.Color, col.Alpha) end
+        chip.BackgroundColor3 = col.Color
+        chip.BackgroundTransparency = col.Alpha
+        palette.BackgroundColor3 = Color3.fromHSV(col.Hue, 1, 1)
+        alphaBar.BackgroundColor3 = col.Color
+        preview.BackgroundColor3 = col.Color
+        preview.BackgroundTransparency = col.Alpha
+        palDrag.Position = UDim2.fromScale(col.Saturation, 1 - col.Value)
+        hueDrag.Position = UDim2.fromScale(0, col.Hue)
+        alphaDrag.Position = UDim2.fromScale(col.Alpha, 0)
+        Flags[flag] = { Alpha = 1 - col.Alpha, Transparency = col.Alpha, Color = col.Color, HexValue = col.HexValue }
+        safeCall(col.Callback, col.Color, col.Alpha)
     end
-
-    local function row(idx, name, min, max, get, setv, dec)
-        local y = 40 + (idx - 1) * 28
-        local lt = new("TextLabel", { Parent = popup, Position = UDim2.fromOffset(8, y), Size = UDim2.new(0.5, 0, 0, 11),
-            BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Text = name, ZIndex = 56 })
-        themed(function() lt.TextColor3 = Theme["Dim Text"] end)
-        local val = new("TextLabel", { Parent = popup, Position = UDim2.fromOffset(80, y), Size = UDim2.new(1, -88, 0, 11),
-            BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 56 })
-        themed(function() val.TextColor3 = Theme.Text end)
-        local holder = new("Frame", { Parent = popup, Position = UDim2.fromOffset(8, y + 12), Size = UDim2.new(1, -16, 0, 12),
-            BackgroundTransparency = 1, ZIndex = 56 })
-        local sl = makeSlider(holder, { Min = min, Max = max, Value = get(), Decimals = dec,
-            OnChange = function(v) setv(v); val.Text = tostring(v); apply(true) end })
-        val.Text = tostring(sl.Value)
-        return sl
-    end
-    row(1, "R", 0, 255, function() return math.floor(col.Color.R * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(v, math.floor(col.Color.G*255+0.5), math.floor(col.Color.B*255+0.5)) end, 0)
-    row(2, "G", 0, 255, function() return math.floor(col.Color.G * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(math.floor(col.Color.R*255+0.5), v, math.floor(col.Color.B*255+0.5)) end, 0)
-    row(3, "B", 0, 255, function() return math.floor(col.Color.B * 255 + 0.5) end, function(v) col.Color = Color3.fromRGB(math.floor(col.Color.R*255+0.5), math.floor(col.Color.G*255+0.5), v) end, 0)
-    row(4, "Alpha", 0, 1, function() return col.Alpha end, function(v) col.Alpha = v end, 2)
-    apply(false)
-
     function col:Set(color, alpha)
-        if type(color) == "string" then
-            local hex = color:gsub("#", "")
-            local r, g, b = tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)
-            if r and g and b then col.Color = Color3.fromRGB(r, g, b) end
-        elseif type(color) == "Color3" then
-            col.Color = color
+        if type(color) == "table" and color[1] then
+            color = Color3.fromRGB(color[1], color[2], color[3])
+        elseif type(color) == "string" then
+            local ok, c = pcall(function() return Color3.fromHex(color) end)
+            if ok then color = c else return end
         end
+        if typeof(color) ~= "Color3" then return end
+        col.Hue, col.Saturation, col.Value = color:ToHSV()
         if alpha ~= nil then col.Alpha = alpha end
-        apply(true)
+        update()
     end
     Library.SetFlags[flag] = function(v, a) col:Set(v, a) end
+    update()
+    -- update() fired the callback once at creation with defaults; silence is fine (matches old lib)
+
+    local sliding = nil
+    local function slide(inp)
+        if sliding == "Palette" then
+            local p, sz = palette.AbsolutePosition, palette.AbsoluteSize
+            col.Saturation = math.clamp((inp.Position.X - p.X) / math.max(1, sz.X), 0, 1)
+            col.Value = 1 - math.clamp((inp.Position.Y - p.Y) / math.max(1, sz.Y), 0, 1)
+        elseif sliding == "Hue" then
+            local p, sz = hueBar.AbsolutePosition, hueBar.AbsoluteSize
+            col.Hue = math.clamp((inp.Position.Y - p.Y) / math.max(1, sz.Y), 0, 0.999)
+        elseif sliding == "Alpha" then
+            local p, sz = alphaBar.AbsolutePosition, alphaBar.AbsoluteSize
+            col.Alpha = math.clamp((inp.Position.X - p.X) / math.max(1, sz.X), 0, 1)
+        else
+            return
+        end
+        update()
+    end
+    for name, obj in pairs({ Palette = palette, Hue = hueBar, Alpha = alphaBar }) do
+        connect(obj.InputBegan, function(inp)
+            if isDown(inp) then sliding = name; holdScroll(true); slide(inp) end
+        end)
+    end
+    connect(UIS.InputChanged, function(inp)
+        if sliding and isMove(inp) then slide(inp) end
+    end)
+    connect(UIS.InputEnded, function(inp)
+        if sliding and isDown(inp) then sliding = nil; holdScroll(false) end
+    end)
+
     table.insert(Library.Popups, { frame = popup, anchor = chip })
     connect(chip.MouseButton1Click, function()
         local open = not popup.Visible
         Library:CloseAll()
         popup.Visible = open
-        if open then placePopup(popup, chip, 156, 10) end
+        if open then placePopup(popup, chip, 180, 10) end
     end)
-    -- fluent stacking: toggle:Colorpicker(a):Colorpicker(b):Colorpicker(c)
     function col:Colorpicker(data2) return attachColorpicker(host, subParent, data2) end
     function col:Keybind(data2)
         data2 = data2 or {}; data2.Toggle = data2.Toggle or host
