@@ -210,8 +210,28 @@ function Library:ChangeTheme(key, color)
     for _, fn in ipairs(_themed) do pcall(fn) end
 end
 function Library:CloseAll()
-    for _, p in ipairs(Library.Popups) do if p.frame then p.frame.Visible = false end end
+    for _, p in ipairs(Library.Popups) do
+        if p.obj and p.obj.SetOpen then p.obj:SetOpen(false)
+        elseif p.frame then p.frame.Visible = false end
+    end
 end
+-- click/tap outside an open popup (and its anchor) closes it
+connect(UIS.InputBegan, function(inp)
+    if not isDown(inp) then return end
+    for _, p in ipairs(Library.Popups) do
+        if p.frame and p.frame.Visible then
+            local function inside(o)
+                if not o then return false end
+                local pos, size = o.AbsolutePosition, o.AbsoluteSize
+                return inp.Position.X >= pos.X and inp.Position.X <= pos.X + size.X
+                    and inp.Position.Y >= pos.Y and inp.Position.Y <= pos.Y + size.Y
+            end
+            if not inside(p.frame) and not inside(p.anchor) then
+                if p.obj and p.obj.SetOpen then p.obj:SetOpen(false) else p.frame.Visible = false end
+            end
+        end
+    end
+end)
 function Library:Exit()
     Library.Unloaded = true
     for _, c in ipairs(Library.Connections) do pcall(function() c:Disconnect() end) end
@@ -499,13 +519,16 @@ local function attachColorpicker(host, subParent, data)
         for _, sl in pairs(sliders) do end
     end
     Library.SetFlags[flag] = function(v, a) col:Set(v, a) end
-    local entry = { frame = popup }
+    local entry = { frame = popup, anchor = chip }
     table.insert(Library.Popups, entry)
     connect(chip.MouseButton1Click, function()
         local open = not popup.Visible
         Library:CloseAll()
         popup.Visible = open
-        if open then placePopup(popup, chip, popup.AbsoluteSize.Y > 0 and popup.AbsoluteSize.Y or 150) end
+        if open then
+            placePopup(popup, chip, 190)
+            task.defer(function() if popup.Visible then placePopup(popup, chip, popup.AbsoluteSize.Y > 0 and popup.AbsoluteSize.Y or 190) end end)
+        end
     end)
     return col
 end
@@ -677,7 +700,7 @@ function Library:Dropdown(params)
     stroke(popup, "Border", 1)
     pad(popup, 0, 3, 0, 3)
     list(popup, Enum.FillDirection.Vertical, 1)
-    table.insert(Library.Popups, { frame = popup })
+    table.insert(Library.Popups, { frame = popup, anchor = box, obj = d })
     d.Items = { Dropdown = d.Root, Text = title, RealDropdown = box, Value = valueLabel, OptionHolder = popup }
 
     local function valueText()
@@ -736,6 +759,7 @@ function Library:Dropdown(params)
         if d.IsOpen then
             popup.Size = UDim2.fromOffset(math.max(box.AbsoluteSize.X, 120), popup.Size.Y.Offset)
             placePopup(popup, box, #d.Options * 18 + 10)
+            task.defer(function() if d.IsOpen then placePopup(popup, box, #d.Options * 18 + 10) end end)
         end
     end
     for _, v in ipairs(d.Options) do d:Add(v) end
@@ -866,6 +890,7 @@ function Library:Window(params)
         TextXAlignment = Enum.TextXAlignment.Left, Text = win.Name, ZIndex = 6 })
     themed(function() title.TextColor3 = Theme.Text end)
     draggable(titleBar, main)
+    connect(titleBar.InputBegan, function(inp) if isDown(inp) then Library:CloseAll() end end)
 
     local content = new("Frame", { Parent = main, Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 1, -48) })
     themed(function() content.BackgroundColor3 = Theme.Background end)
@@ -984,6 +1009,7 @@ function Library:Page(params)
             AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
             ScrollBarThickness = 3, Active = true })
         themed(function() scroll.ScrollBarImageColor3 = Theme["Element Accent"] end)
+        connect(scroll:GetPropertyChangedSignal("CanvasPosition"), function() Library:CloseAll() end)
         pad(scroll, 5, 5, 5, 8)
         list(scroll, Enum.FillDirection.Vertical, 6)
         local colData = { Scroll = scroll, Holder = holder, Page = page, Index = i }
@@ -1018,6 +1044,7 @@ function Library:Page(params)
 
     function page:Turn()
         if win.Current == page then return end
+        Library:CloseAll()
         win.Current = page
         for _, p in ipairs(win.Pages) do
             p.Holder.Visible = (p == page)
