@@ -888,6 +888,30 @@ function Library:Dropdown(params)
     if def ~= nil then d:Set(def) end
     function d:SetVisibility(v) d.Root.Visible = v and true or false end
     function d:SetText(txt) d.Name = tostring(txt); title.Text = d.Name end
+    function d:Refresh(options)
+        for name, btn in pairs(d.OptionMap) do
+            d.OptionMap[name] = nil
+            if btn then btn:Destroy() end
+        end
+        d.Options = {}
+        for _, v in ipairs(options or {}) do
+            v = tostring(v)
+            table.insert(d.Options, v)
+            d:Add(v)
+        end
+        if d.Multi then
+            local kept = {}
+            for _, n in ipairs(d.Value or {}) do
+                if d.OptionMap[n] then table.insert(kept, n) end
+            end
+            d.Value = kept
+        elseif not d.OptionMap[d.Value] then
+            d.Value = d.Options[1]
+        end
+        Flags[d.Flag] = d.Value
+        valueLabel.Text = valueText()
+        paintOptions()
+    end
     Library.SetFlags[d.Flag] = function(v) d:Set(v) end
     return setmetatable(d, Library)
 end
@@ -969,6 +993,186 @@ function Library:Label(params)
     function l:SetText(txt) l.Name = tostring(txt); text.Text = l.Name end
     function l:SetVisibility(v) l.Root.Visible = v and true or false end
     return setmetatable(l, Library)
+end
+
+-- Curve editor: drag points, click canvas to add, right-click a point to remove.
+-- Points are normalized {X=0..1, Y=0..1} (input >1 is auto-scaled from 0..100).
+-- obj:GetValue(x01) evaluates the curve (per Mode) — use it to drive real behavior.
+function Library:Curve(params)
+    params = params or {}
+    local c = { Name = params.Name or params.name or "curve", Flag = params.Flag or params.flag or ("curve_" .. nextOrder()),
+        Mode = params.Mode or params.mode or "smooth", Callback = params.Callback or params.callback or function() end,
+        Value = nil, Section = self.Section or self }
+    local H = params.Height or params.height or 120
+    local pts = {}
+    local function norm(p)
+        local x, y = tonumber(p.X) or 0, tonumber(p.Y) or 0
+        if math.abs(x) > 1 or math.abs(y) > 1 then x, y = x / 100, y / 100 end
+        return { X = math.clamp(x, 0, 1), Y = math.clamp(y, 0, 1) }
+    end
+    for _, p in ipairs(params.Points or params.points or { { X = 0, Y = 0 }, { X = 0.5, Y = 0.5 }, { X = 1, Y = 1 } }) do
+        table.insert(pts, norm(p))
+    end
+    if #pts < 2 then pts = { { X = 0, Y = 0 }, { X = 1, Y = 1 } } end
+    table.sort(pts, function(a, b) return a.X < b.X end)
+    c.Root = controlRoot(self)
+    if c.Name then
+        local title = new("TextLabel", { Parent = c.Root, Size = UDim2.new(1, 0, 0, 11), BackgroundTransparency = 1,
+            TextXAlignment = Enum.TextXAlignment.Left, Text = c.Name, LayoutOrder = 1 })
+        themed(function() title.TextColor3 = Theme.Text end)
+    end
+    local canvas = new("TextButton", { Parent = c.Root, Size = UDim2.new(1, 0, 0, H), Text = "", LayoutOrder = 2, ClipsDescendants = true })
+    themed(function() canvas.BackgroundColor3 = Theme.Background end)
+    stroke(canvas, "Border", 1)
+    for i = 1, 4 do
+        local gl = new("Frame", { Parent = canvas, Position = UDim2.fromScale(i / 5, 0), Size = UDim2.new(0, 1, 1, 0),
+            BackgroundColor3 = Theme.Border, BackgroundTransparency = 0.55, BorderSizePixel = 0 })
+        gl.ZIndex = 1
+        local gh = new("Frame", { Parent = canvas, Position = UDim2.fromScale(0, i / 5), Size = UDim2.new(1, 0, 0, 1),
+            BackgroundColor3 = Theme.Border, BackgroundTransparency = 0.55, BorderSizePixel = 0 })
+        gh.ZIndex = 1
+    end
+    local lineHolder = new("Frame", { Parent = canvas, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 })
+    local handleHolder = new("Frame", { Parent = canvas, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3 })
+    local function sx() return math.max(canvas.AbsoluteSize.X, 1) end
+    local function sy() return math.max(canvas.AbsoluteSize.Y, 1) end
+    themed(function()
+        for _, ch in ipairs(lineHolder:GetChildren()) do
+            if ch:IsA("Frame") then ch.BackgroundColor3 = Theme["Element Accent"] end
+        end
+    end)
+    local function seg(a, b)
+        local s = new("Frame", { Parent = lineHolder, BorderSizePixel = 0, ZIndex = 2, BackgroundColor3 = Theme["Element Accent"] })
+        local ax, ay = a.X * sx(), (1 - a.Y) * sy()
+        local bx, by = b.X * sx(), (1 - b.Y) * sy()
+        local dx, dy = bx - ax, by - ay
+        s.Size = UDim2.fromOffset(math.max(1, math.sqrt(dx * dx + dy * dy)), 1)
+        s.AnchorPoint = Vector2.new(0.5, 0.5)
+        s.Position = UDim2.fromOffset((ax + bx) / 2, (ay + by) / 2)
+        s.Rotation = math.deg(math.atan2(dy, dx))
+    end
+    local function sampleY(i, t)
+        local p0 = pts[math.max(1, i - 1)]
+        local p1, p2 = pts[i], pts[i + 1]
+        local p3 = pts[math.min(#pts, i + 2)]
+        local function cr(a, b, cc, d)
+            return 0.5 * ((2 * b) + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t * t + (-a + 3 * b - 3 * cc + d) * t * t * t)
+        end
+        return math.clamp(cr(p0.Y, p1.Y, p2.Y, p3.Y), 0, 1)
+    end
+    function c:GetValue(x)
+        x = math.clamp(tonumber(x) or 0, 0, 1)
+        table.sort(pts, function(a, b) return a.X < b.X end)
+        if x <= pts[1].X then return pts[1].Y end
+        if x >= pts[#pts].X then return pts[#pts].Y end
+        for i = 1, #pts - 1 do
+            local a, b = pts[i], pts[i + 1]
+            if x >= a.X and x <= b.X then
+                if c.Mode == "step" then return a.Y end
+                local t = (b.X - a.X) > 0 and (x - a.X) / (b.X - a.X) or 0
+                if c.Mode == "smooth" and #pts >= 3 then return sampleY(i, t) end
+                return a.Y + (b.Y - a.Y) * t
+            end
+        end
+        return pts[#pts].Y
+    end
+    local function notify()
+        local copy = {}
+        for i, p in ipairs(pts) do copy[i] = { X = p.X, Y = p.Y } end
+        c.Value = copy
+        Flags[c.Flag] = copy
+        safeCall(c.Callback, copy, c)
+    end
+    local function redraw()
+        for _, ch in ipairs(lineHolder:GetChildren()) do ch:Destroy() end
+        for _, ch in ipairs(handleHolder:GetChildren()) do ch:Destroy() end
+        table.sort(pts, function(a, b) return a.X < b.X end)
+        if c.Mode == "step" then
+            for i = 1, #pts - 1 do
+                seg(pts[i], { X = pts[i + 1].X, Y = pts[i].Y })
+                seg({ X = pts[i + 1].X, Y = pts[i].Y }, pts[i + 1])
+            end
+        elseif c.Mode == "smooth" and #pts >= 3 then
+            local prev
+            for i = 1, #pts - 1 do
+                for st = 0, 16 do
+                    local t = st / 16
+                    local x = pts[i].X + (pts[i + 1].X - pts[i].X) * t
+                    local pt = { X = x, Y = sampleY(i, t) }
+                    if prev then seg(prev, pt) end
+                    prev = pt
+                end
+            end
+        else
+            for i = 1, #pts - 1 do seg(pts[i], pts[i + 1]) end
+        end
+        for idx, p in ipairs(pts) do
+            local h = new("TextButton", { Parent = handleHolder, Size = UDim2.fromOffset(16, 16), Text = "", ZIndex = 4,
+                Position = UDim2.fromOffset(p.X * sx() - 8, (1 - p.Y) * sy() - 8) })
+            local dot = new("Frame", { Parent = h, Size = UDim2.fromOffset(7, 7), AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(0.5, 0.5), ZIndex = 5, BackgroundColor3 = Theme.Text })
+            local function toXY(inp)
+                local rel = canvas.AbsolutePosition
+                return math.clamp((inp.Position.X - rel.X) / sx(), 0, 1), math.clamp(1 - (inp.Position.Y - rel.Y) / sy(), 0, 1)
+            end
+            -- raw Connect (not library connect()): handles are recreated every redraw
+            h.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton2 then
+                    if #pts > 2 then
+                        table.remove(pts, idx)
+                        redraw(); notify()
+                    end
+                    return
+                end
+                if not isDown(inp) then return end
+                holdScroll(true)
+                local moveConn, endConn
+                moveConn = UIS.InputChanged:Connect(function(inp2)
+                    if isMove(inp2) then
+                        p.X, p.Y = toXY(inp2)
+                        h.Position = UDim2.fromOffset(p.X * sx() - 8, (1 - p.Y) * sy() - 8)
+                        redraw()
+                    end
+                end)
+                endConn = UIS.InputEnded:Connect(function(inp3)
+                    if isDown(inp3) then
+                        if moveConn then moveConn:Disconnect() end
+                        if endConn then endConn:Disconnect() end
+                        holdScroll(false)
+                        notify()
+                    end
+                end)
+            end)
+        end
+    end
+    connect(canvas.InputBegan, function(inp)
+        if not isDown(inp) then return end
+        local rel = canvas.AbsolutePosition
+        table.insert(pts, {
+            X = math.clamp((inp.Position.X - rel.X) / sx(), 0, 1),
+            Y = math.clamp(1 - (inp.Position.Y - rel.Y) / sy(), 0, 1),
+        })
+        redraw(); notify()
+    end)
+    connect(canvas:GetPropertyChangedSignal("AbsoluteSize"), function() redraw() end)
+    function c:GetPoints()
+        local copy = {}
+        for i, p in ipairs(pts) do copy[i] = { X = p.X, Y = p.Y } end
+        return copy
+    end
+    function c:SetPoints(newPts)
+        pts = {}
+        for _, p in ipairs(newPts or {}) do table.insert(pts, norm(p)) end
+        if #pts < 2 then pts = { { X = 0, Y = 0 }, { X = 1, Y = 1 } } end
+        redraw(); notify()
+    end
+    function c:SetMode(m) c.Mode = m; redraw(); notify() end
+    function c:Redraw() redraw() end
+    function c:SetVisibility(v) c.Root.Visible = v and true or false end
+    c.Items = { Curve = c.Root, Canvas = canvas }
+    Library.SetFlags[c.Flag] = function(v) if type(v) == "table" then c:SetPoints(v) end end
+    task.defer(function() redraw(); notify() end)
+    return setmetatable(c, Library)
 end
 
 function Library:Divider()
@@ -1090,6 +1294,34 @@ function Library:Window(params)
             end)
         end
     end
+    -- AutoHeight (default on, Window({AutoHeight=false}) to disable): shrink/grow the
+    -- window to the current page's tallest column so sparse tabs have no blank side.
+    win.AutoHeight = params.AutoHeight ~= false and params.autoHeight ~= false
+    function win:UpdateHeight()
+        local page = win.Current
+        if not page then return end
+        local maxH = 0
+        for _, col in ipairs(page.Columns or {}) do
+            local s = col.Scroll
+            if s then maxH = math.max(maxH, s.AbsoluteCanvasSize.Y) end
+        end
+        if maxH <= 0 then return end
+        local screen = Library:GetScreenSize()
+        local overhead = win.Sidebar and 58 or 80
+        local need = math.clamp(maxH + overhead, 220, math.max(220, screen.Y - 16))
+        local cur = win.Main.Size
+        if math.abs(cur.Y.Offset - need) > 2 then
+            win.Main.Size = UDim2.new(cur.X.Scale, cur.X.Offset, 0, need)
+        end
+    end
+    if win.AutoHeight then
+        spawn(function()
+            while not Library.Unloaded do
+                if win.IsOpen then pcall(function() win:UpdateHeight() end) end
+                task.wait(0.25)
+            end
+        end)
+    end
     return setmetatable(win, Library)
 end
 
@@ -1189,17 +1421,64 @@ function Library:Section(params)
         AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder() })
     themed(function() frame.BackgroundColor3 = Theme.Window end)
     stroke(frame, "Border", 1)
-    local title = new("TextLabel", { Parent = frame, Position = UDim2.fromOffset(9, 6), Size = UDim2.new(1, -18, 0, 12),
-        BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Text = section.Name })
-    themed(function() title.TextColor3 = Theme["Element Accent"] end)
-    local body = new("Frame", { Parent = frame, Position = UDim2.fromOffset(9, 22), Size = UDim2.new(1, -18, 0, 0),
+    -- header row: section name (click = main body) + sub-tab buttons next to it
+    local header = new("Frame", { Parent = frame, Position = UDim2.fromOffset(9, 5), Size = UDim2.new(1, -18, 0, 14),
+        BackgroundTransparency = 1 })
+    list(header, Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+    local title = new("TextButton", { Parent = header, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0),
+        BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Text = section.Name, AutoButtonColor = false })
+    local bodyHolder = new("Frame", { Parent = frame, Position = UDim2.fromOffset(9, 22), Size = UDim2.new(1, -18, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+    -- main body (controls added directly to the section land here)
+    local body = new("Frame", { Parent = bodyHolder, Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
     pad(body, 0, 0, 0, 8)
     list(body, Enum.FillDirection.Vertical, 5)
     section.Frame, section.Container = frame, body
-    section.Items = { Section = frame, Content = body, Text = title }
+    section.Items = { Section = frame, Content = bodyHolder, Text = title }
+    section.Subs = {}
+    section.ActiveSub = nil
+    local function paintHeader()
+        title.TextColor3 = (section.ActiveSub == nil) and Theme["Element Accent"] or Theme["Dim Text"]
+        for name, sub in pairs(section.Subs) do
+            sub.Button.TextColor3 = (section.ActiveSub == name) and Theme["Element Accent"] or Theme["Dim Text"]
+        end
+    end
+    themed(paintHeader)
+    function section:SetSubTab(name)
+        if name ~= nil and not section.Subs[name] then return end
+        section.ActiveSub = name
+        body.Visible = (name == nil)
+        for n, sub in pairs(section.Subs) do sub.Body.Visible = (n == name) end
+        -- direct section controls follow the visible body
+        section.Container = (name == nil) and body or section.Subs[name].Body
+        paintHeader()
+    end
+    function section:AddSubTab(name)
+        name = tostring(name)
+        if section.Subs[name] then return section.Subs[name] end
+        local subBody = new("Frame", { Parent = bodyHolder, Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false })
+        pad(subBody, 0, 0, 0, 8)
+        list(subBody, Enum.FillDirection.Vertical, 5)
+        local btn = new("TextButton", { Parent = header, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0),
+            BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Text = name, AutoButtonColor = false })
+        local sub = { Name = name, Section = section, Container = subBody, Body = subBody, Button = btn,
+            Page = page, Window = page.Window }
+        setmetatable(sub, Library)
+        section.Subs[name] = sub
+        connect(btn.MouseButton1Click, function() section:SetSubTab(name) end)
+        paintHeader()
+        return sub
+    end
+    -- get-or-create a sub-tab body to parent controls on
+    function section:SubTab(name) return section:AddSubTab(name) end
+    function section:Sub(name) return section:AddSubTab(name) end
+    connect(title.MouseButton1Click, function() section:SetSubTab(nil) end)
     function section:SetText(t) section.Name = tostring(t); title.Text = section.Name end
     function section:SetVisibility(v) section.Hidden = not v; frame.Visible = v and true or false end
+    -- sub-tabs declared up front, e.g. Section({Name="chams", SubTabs={"highlight","shader"}})
+    for _, n in ipairs(params.SubTabs or params.subtabs or params.Subs or {}) do section:AddSubTab(n) end
     return setmetatable(section, Library)
 end
 
@@ -1307,6 +1586,17 @@ function Library:InitWindow(winArg)
     menu:Toggle({ Name = "keybind list", Flag = "ui_keylist", Default = true,
         Callback = function(v) Library._keylistOn = v; if Library.KeyList then Library.KeyList:SetVisibility(v and win.IsOpen) end end })
     menu:Button({ Name = "unload", Callback = function() Library:Exit() end })
+    -- window section: fills column 1 under the menu section
+    local winSec = settings:Section({ Name = "window", Side = 1 })
+    winSec:Slider({ Name = "ui scale", Flag = "ui_scale", Min = 70, Max = 130, Default = 100, Decimals = 0, Suffix = "%",
+        Callback = function(v)
+            win.ScaleFactor = v / 100
+            local cur = win.Main.Size
+            win.Main.Size = UDim2.new(cur.X.Scale, win.BaseSize.X.Offset * win.ScaleFactor, cur.Y.Scale, cur.Y.Offset)
+            task.defer(function() if win.UpdateHeight then win:UpdateHeight() end end)
+        end })
+    winSec:Toggle({ Name = "auto-fit height", Flag = "ui_autoheight", Default = true,
+        Callback = function(v) win.AutoHeight = v end })
     local themeSec = settings:Section({ Name = "theme", Side = 2 })
     local function applyAccent(c)
         Library:ChangeTheme("Accent", c)
@@ -1326,6 +1616,49 @@ function Library:InitWindow(winArg)
         applyAccent(Color3.fromRGB(125, 140, 87))
         applyBackground(Color3.fromRGB(22, 22, 22))
         Library:ChangeTheme("Text", Color3.fromRGB(201, 201, 201))
+    end })
+    -- config section in-page (fills column 2 under theme; floating window still exists)
+    local cfgSec = settings:Section({ Name = "config", Side = 2 })
+    local cfgName = ""
+    cfgSec:Textbox({ Name = "config name", Flag = "ui_cfgname", Placeholder = "config name...", Finished = true,
+        Callback = function(v) cfgName = tostring(v or "") end })
+    local cfgDropdown = cfgSec:Dropdown({ Name = "saved configs", Flag = "ui_cfgsaved",
+        Items = Library:GetConfigsList(), Default = Library:GetConfigsList()[1] })
+    local function refreshCfgDropdown()
+        local list = Library:GetConfigsList()
+        cfgDropdown:Refresh(list)
+        if list[1] then cfgDropdown:Set(list[1]) end
+    end
+    cfgSec:Button({ Name = "save config", Callback = function()
+        local name = cfgName ~= "" and cfgName or Flags["ui_cfgsaved"]
+        if not name or name == "" then return end
+        pcall(function()
+            if not isfolder(ConfigsFolder) then makefolder(ConfigsFolder) end
+            writefile(configPath(name), Library:GetConfig())
+        end)
+        Library.LoadedConfigName = name .. ".cfg"
+        refreshCfgDropdown()
+        if cfgDropdown then cfgDropdown:Set(name) end
+        if Library.ConfigWindow then Library.ConfigWindow:Refresh() end
+        Library:Notification({ Name = "config saved: " .. name, Time = 2 })
+    end })
+    cfgSec:Button({ Name = "load config", Callback = function()
+        local name = Flags["ui_cfgsaved"]
+        if not name or name == "" then return end
+        local ok, data = pcall(readfile, configPath(name))
+        if ok and data then
+            Library:LoadConfig(data)
+            Library.LoadedConfigName = name .. ".cfg"
+            Library:Notification({ Name = "config loaded: " .. name, Time = 2 })
+        end
+    end })
+    cfgSec:Button({ Name = "delete config", Callback = function()
+        local name = Flags["ui_cfgsaved"]
+        if not name or name == "" then return end
+        pcall(delfile, configPath(name))
+        refreshCfgDropdown()
+        if Library.ConfigWindow then Library.ConfigWindow:Refresh() end
+        Library:Notification({ Name = "config deleted: " .. name, Time = 2 })
     end })
     return win
 end
