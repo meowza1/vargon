@@ -260,16 +260,17 @@ do
     function Preview:Refresh()
         if not Rig then return end
         local F = Library.Flags
+        local Master = F["ch_esp_on"] ~= false
         -- name / distance
-        NameLabel.Visible = F["ch_name"] == true
+        NameLabel.Visible = Master and F["ch_name"] == true
         NameLabel.Text = (F["ch_preview_nametext"] and F["ch_preview_nametext"] ~= "") and F["ch_preview_nametext"] or LocalPlayer.Name
         NameLabel.TextColor3 = flagColor("ch_namecolor", Color3.fromRGB(255, 255, 255))
         NameLabel.TextSize = tonumber(F["ch_textsize"]) or 12
-        DistLabel.Visible = F["ch_distance"] == true
+        DistLabel.Visible = Master and F["ch_distance"] == true
         DistLabel.Text = tostring(F["ch_preview_mdist"] or 12) .. "m"
         DistLabel.TextColor3 = flagColor("ch_distcolor", Color3.fromRGB(255, 255, 255))
         -- box: aligned to projected rig bounding box
-        BoxFrame.Visible = F["ch_box"] == true
+        BoxFrame.Visible = Master and F["ch_box"] == true
         BoxStroke.Color = flagColor("ch_boxcolor", Color3.fromRGB(255, 255, 255))
         local Rect
         if Vp.AbsoluteSize.X > 40 and Vp.AbsoluteSize.Y > 40 then
@@ -292,9 +293,9 @@ do
             DistLabel.AnchorPoint = Vector2.new(0.5, 1)
         end
         -- health bar (from rig humanoid)
-        local ShowHb = F["ch_healthbar"] == true
+        local ShowHb = Master and F["ch_healthbar"] == true
         local SideRight = F["ch_hbside"] == "right"
-        HbBack.Visible, HbNum.Visible = ShowHb, F["ch_healthnum"] == true
+        HbBack.Visible, HbNum.Visible = ShowHb, ShowHb and F["ch_healthnum"] == true
         if Rect then
             local hx = SideRight and (Rect.X + Rect.W + 6) or (Rect.X - 6)
             HbBack.AnchorPoint = Vector2.new(0.5, 0)
@@ -323,14 +324,14 @@ do
         end
         -- chams highlight
         if Highlight then
-            Highlight.Enabled = F["ch_chams"] == true
+            Highlight.Enabled = Master and F["ch_chams"] == true
             Highlight.FillColor = flagColor("ch_chamscolor", Color3.fromRGB(96,160,255))
             Highlight.FillTransparency = (tonumber(F["ch_chamstrans"]) or 0) / 100 * 0.8
             Highlight.DepthMode = (F["ch_throughwalls"] == true) and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
         end
         -- skeleton (ScreenGui lines projected through viewport camera)
         SkelHolder:ClearAllChildren()
-        if F["ch_skeleton"] == true and Vp.AbsoluteSize.X > 0 then
+        if Master and F["ch_skeleton"] == true and Vp.AbsoluteSize.X > 0 then
             local col = flagColor("ch_skelcolor", Color3.fromRGB(255,255,255))
             for _, pair in ipairs(BONES) do
                 local a, b = Rig:FindFirstChild(pair[1], true), Rig:FindFirstChild(pair[2], true)
