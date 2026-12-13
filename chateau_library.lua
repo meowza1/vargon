@@ -392,13 +392,15 @@ function Library:KeybindList(params)
 end
 
 --#region shared popup placement
-local function placePopup(popup, anchor, height)
+local function placePopup(popup, anchor, height, anchorHeight)
     local cam = workspace.CurrentCamera
     local vp = (cam and cam.ViewportSize) or Vector2.new(800, 600)
-    local aPos, aSize = anchor.AbsolutePosition, anchor.AbsoluteSize
+    local aPos = anchor.AbsolutePosition
+    local aH = anchorHeight or anchor.AbsoluteSize.Y
+    if aH <= 0 then aH = 16 end
     local w = popup.Size.X.Offset > 0 and popup.Size.X.Offset or popup.AbsoluteSize.X
     local x = math.clamp(aPos.X, 4, math.max(4, vp.X - w - 4))
-    local y = aPos.Y + aSize.Y + 3
+    local y = aPos.Y + aH + 3
     y = math.clamp(y, 4, math.max(4, vp.Y - height - 4))
     popup.Position = UDim2.fromOffset(x, y)
 end
@@ -414,10 +416,10 @@ local function makeSlider(parent, opts)
     local root = new("Frame", { Parent = parent, Size = UDim2.new(1, 0, 0, 12), BackgroundTransparency = 1, LayoutOrder = nextOrder() })
     local bar = new("TextButton", { Parent = root, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "" })
     local track = new("Frame", { Parent = bar, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.new(1, 0, 0, 2) })
-    themed(function() track.BackgroundColor3 = Theme.Border end)
+        Size = UDim2.new(1, 0, 0, 3) })
+    themed(function() track.BackgroundColor3 = Theme["Button Outline"] end)
     local knob = new("Frame", { Parent = bar, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5),
-        Size = UDim2.fromOffset(2, 9) })
+        Size = UDim2.fromOffset(3, 11) })
     themed(function() knob.BackgroundColor3 = Theme.Text end)
     local obj = { Value = opts.Value or 0, Root = root }
     local function pct(v) return (opts.Max == opts.Min) and 0 or (v - opts.Min) / (opts.Max - opts.Min) end
@@ -469,7 +471,7 @@ local function attachColorpicker(host, subParent, data)
     stroke(chip, "Button Outline", 1)
 
     -- fixed-size popup, absolute rows (no AutomaticSize guessing)
-    local popup = new("Frame", { Parent = PopupHolder, Size = UDim2.fromOffset(186, 176), Visible = false, ZIndex = 55 })
+    local popup = new("Frame", { Parent = PopupHolder, Size = UDim2.fromOffset(186, 156), Visible = false, ZIndex = 55 })
     themed(function() popup.BackgroundColor3 = Theme.Window end)
     stroke(popup, "Border", 1)
 
@@ -490,7 +492,7 @@ local function attachColorpicker(host, subParent, data)
     end
 
     local function row(idx, name, min, max, get, setv, dec)
-        local y = 42 + (idx - 1) * 32
+        local y = 40 + (idx - 1) * 28
         local lt = new("TextLabel", { Parent = popup, Position = UDim2.fromOffset(8, y), Size = UDim2.new(0.5, 0, 0, 11),
             BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Text = name, ZIndex = 56 })
         themed(function() lt.TextColor3 = Theme["Dim Text"] end)
@@ -527,7 +529,7 @@ local function attachColorpicker(host, subParent, data)
         local open = not popup.Visible
         Library:CloseAll()
         popup.Visible = open
-        if open then placePopup(popup, chip, 176) end
+        if open then placePopup(popup, chip, 156, 10) end
     end)
     -- fluent stacking: toggle:Colorpicker(a):Colorpicker(b):Colorpicker(c)
     function col:Colorpicker(data2) return attachColorpicker(host, subParent, data2) end
@@ -763,8 +765,8 @@ function Library:Dropdown(params)
         popup.Visible = d.IsOpen
         if d.IsOpen then
             popup.Size = UDim2.fromOffset(math.max(box.AbsoluteSize.X, 120), popup.Size.Y.Offset)
-            placePopup(popup, box, #d.Options * 18 + 10)
-            task.defer(function() if d.IsOpen then placePopup(popup, box, #d.Options * 18 + 10) end end)
+            placePopup(popup, box, #d.Options * 18 + 10, 16)
+            task.defer(function() if d.IsOpen then placePopup(popup, box, #d.Options * 18 + 10, 16) end end)
         end
     end
     for _, v in ipairs(d.Options) do d:Add(v) end
