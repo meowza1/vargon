@@ -401,11 +401,24 @@ local function placePopup(popup, anchor, height, anchorHeight)
     local aPos = anchor.AbsolutePosition
     local aH = anchorHeight or anchor.AbsoluteSize.Y
     if aH <= 0 then aH = 16 end
+    if not height or height <= 0 then height = popup.AbsoluteSize.Y > 0 and popup.AbsoluteSize.Y or 100 end
     local w = popup.Size.X.Offset > 0 and popup.Size.X.Offset or popup.AbsoluteSize.X
     local x = math.clamp(aPos.X, 4, math.max(4, vp.X - w - 4))
+    -- prefer below the anchor; flip fully above it when below would clip off-screen.
+    -- (never clamp up over the anchor itself, which covered the dropdown button)
     local y = aPos.Y + aH + 3
-    y = math.clamp(y, 4, math.max(4, vp.Y - height - 4))
-    popup.Position = UDim2.fromOffset(x, y)
+    if y + height > vp.Y - 4 then
+        local above = aPos.Y - height - 3
+        if above >= 4 then
+            y = above
+        else
+            y = math.max(4, vp.Y - height - 4)
+        end
+    end
+    -- PopupHolder may not sit at screen (0,0) (gui inset / gethui container):
+    -- convert screen-absolute coords into PopupHolder-local coords.
+    local holderPos = PopupHolder.AbsolutePosition
+    popup.Position = UDim2.fromOffset(x - holderPos.X, y - holderPos.Y)
 end
 
 --#region chips: colorpicker + keybind (shared by Toggle and Label)
@@ -428,9 +441,15 @@ local function makeSlider(parent, opts)
     local function pct(v) return (opts.Max == opts.Min) and 0 or (v - opts.Min) / (opts.Max - opts.Min) end
     local function set(v, fire)
         v = math.clamp(tonumber(v) or opts.Min, opts.Min, opts.Max)
-        if opts.Decimals then
-            local step = 10 ^ -(opts.Decimals)
-            v = math.floor(v / step + 0.5) * step
+        if opts.Step and opts.Step > 0 then
+            -- snap relative to Min so e.g. Min=0.1, Step=0.01 -> 0.1, 0.11, 0.12...
+            v = opts.Min + math.floor((v - opts.Min) / opts.Step + 0.5) * opts.Step
+            v = math.clamp(v, opts.Min, opts.Max)
+        end
+        if opts.FormatDecimals ~= nil then
+            -- canonicalize through decimal text so 0.30000000000000004 etc. never reach
+            -- the value label or callbacks (binary-float artifacts from step math)
+            v = tonumber(string.format("%." .. opts.FormatDecimals .. "f", v)) or v
         end
         obj.Value = v
         knob.Position = UDim2.new(math.clamp(pct(v), 0, 1), 0, 0.5, 0)
@@ -479,7 +498,7 @@ local function attachColorpicker(host, subParent, data)
     stroke(popup, "Border", 1)
 
     local palette = new("TextButton", { Parent = popup, Position = UDim2.fromOffset(6, 7), Size = UDim2.new(1, -34, 1, -34),
-        BackgroundTransparency = 1, Text = "", ZIndex = 56 })
+        BackgroundTransparency = 0, Text = "", ZIndex = 56 })
     themed(function() palette.BackgroundColor3 = Color3.fromHSV(col.Hue, 1, 1) end)
     stroke(palette, "Button Outline", 1)
     local satOverlay = new("Frame", { Parent = palette, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 57 })
@@ -490,7 +509,8 @@ local function attachColorpicker(host, subParent, data)
         BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 58 })
     local palDragStroke = new("UIStroke", { Parent = palDrag, Color = Color3.new(0, 0, 0), Thickness = 1 })
 
-    local hueBase = Color3.fromHSV(col.Hue, 1, 1)
+    -- white base: UIGradient multiplies BackgroundColor3, a hue-tinted base muddied the rainbow to one color
+    local hueBase = Color3.new(1, 1, 1)
     local hueBar = new("TextButton", { Parent = popup, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 7),
         Size = UDim2.new(0, 14, 1, -34), BackgroundColor3 = hueBase, Text = "", ZIndex = 56 })
     stroke(hueBar, "Button Outline", 1)
@@ -510,7 +530,7 @@ local function attachColorpicker(host, subParent, data)
     local alphaBack = new("Frame", { Parent = popup, Position = UDim2.new(0, 6, 1, -20), Size = UDim2.new(1, -34, 0, 14), ZIndex = 56 })
     themed(function() alphaBack.BackgroundColor3 = Theme.Background end)
     stroke(alphaBack, "Button Outline", 1)
-    local alphaBar = new("TextButton", { Parent = alphaBack, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 57 })
+    local alphaBar = new("TextButton", { Parent = alphaBack, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0, Text = "", ZIndex = 57 })
     new("UIGradient", { Parent = alphaBar, Transparency = NumberSequence.new(0, 1) })
     local alphaDrag = new("Frame", { Parent = alphaBar, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0, 1, 1, 0),
         BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 58 })
@@ -699,9 +719,37 @@ end
 
 function Library:Slider(params)
     params = params or {}
+    -- Step semantics (fixes the 0.9772372209558107 bug):
+    --   Increment/Step given          -> absolute step (0.01, 0.25, 2, ...)
+    --   Decimals in (0,1)             -> absolute step (example passes Decimals = 0.01 for a 0.01 step)
+    --   Decimals >= 1 or == 0         -> decimal places (0 = integers, 2 = hundredths)
+    --   neither                       -> 1 decimal place
+    local step, fmtDecimals = nil, 1
+    local decParam = params.Decimals
+    if decParam == nil then decParam = params.decimals end
+    local incParam = params.Increment or params.increment or params.Step or params.step
+    local function decimalsForStep(st)
+        if not st or st <= 0 then return 1 end
+        local d, s = 0, st
+        while s < 1 and d < 6 do s *= 10; d += 1 end
+        return d
+    end
+    if incParam ~= nil then
+        step = tonumber(incParam)
+        fmtDecimals = decimalsForStep(step or 1)
+    elseif decParam ~= nil then
+        local dv = tonumber(decParam)
+        if dv and dv > 0 and dv < 1 then
+            step = dv
+            fmtDecimals = decimalsForStep(dv)
+        else
+            fmtDecimals = math.max(0, math.floor(dv or 1))
+            step = 10 ^ -fmtDecimals
+        end
+    end
     local s = { Name = params.Name or params.name or "slider", Flag = params.Flag or params.flag or ("slider_" .. nextOrder()),
         Min = params.Min or params.min or 0, Max = params.Max or params.max or 100,
-        Decimals = params.Decimals or params.decimals or 1, Suffix = params.Suffix or params.suffix or "",
+        Decimals = fmtDecimals, Step = step, Suffix = params.Suffix or params.suffix or "",
         Callback = params.Callback or params.callback or function() end, Value = nil, Section = self.Section or self }
     s.Root = controlRoot(self)
     local head = new("Frame", { Parent = s.Root, Size = UDim2.new(1, 0, 0, 11), BackgroundTransparency = 1, LayoutOrder = 1 })
@@ -714,15 +762,15 @@ function Library:Slider(params)
     local barWrap = new("Frame", { Parent = s.Root, Size = UDim2.new(1, 0, 0, 12), BackgroundTransparency = 1, LayoutOrder = 2 })
     local inner
     inner = makeSlider(barWrap, { Min = s.Min, Max = s.Max, Value = params.Default or params.default or s.Min,
-        Decimals = s.Decimals, OnChange = function(v)
+        Step = s.Step, FormatDecimals = s.Decimals, OnChange = function(v)
             s.Value = v
-            value.Text = tostring(v) .. s.Suffix
+            value.Text = string.format("%." .. s.Decimals .. "f", v) .. s.Suffix
             Flags[s.Flag] = v
             safeCall(s.Callback, v)
         end })
     -- makeSlider built its own root at full width of barWrap; value label init:
     s.Value = inner.Value
-    value.Text = tostring(s.Value) .. s.Suffix
+    value.Text = string.format("%." .. s.Decimals .. "f", s.Value) .. s.Suffix
     Flags[s.Flag] = s.Value
     function s:Set(v) inner.Set(v, true) end
     function s:SetVisibility(v) s.Root.Visible = v and true or false end
@@ -821,7 +869,12 @@ function Library:Dropdown(params)
         if d.IsOpen then
             popup.Size = UDim2.fromOffset(math.max(box.AbsoluteSize.X, 120), popup.Size.Y.Offset)
             placePopup(popup, box, #d.Options * 18 + 10, 16)
-            task.defer(function() if d.IsOpen then placePopup(popup, box, #d.Options * 18 + 10, 16) end end)
+            task.defer(function()
+                if d.IsOpen then
+                    local h = popup.AbsoluteSize.Y > 0 and popup.AbsoluteSize.Y or (#d.Options * 18 + 10)
+                    placePopup(popup, box, h, 16)
+                end
+            end)
         end
     end
     for _, v in ipairs(d.Options) do d:Add(v) end
