@@ -67,7 +67,7 @@ Info:Toggle({ Name = "distance", Flag = "ch_distance", Default = true })
 Info:Dropdown({ Name = "font", Flag = "ch_font", Items = { "proggyclean", "code", "ui", "system" }, Default = "proggyclean" })
 Info:Slider({ Name = "text size", Flag = "ch_textsize", Min = 8, Max = 24, Default = 12, Decimals = 0, Suffix = "px" })
 Info:Toggle({ Name = "health bar", Flag = "ch_healthbar", Default = true })
-    :Colorpicker({ Flag = "ch_hbcolor", Default = Color3.fromRGB(255, 255, 255) })
+    :Colorpicker({ Flag = "ch_hbcolor", Default = Color3.fromRGB(90, 230, 90) })
 Info:Toggle({ Name = "health number", Flag = "ch_healthnum", Default = false })
     :Colorpicker({ Flag = "ch_hncolor", Default = Color3.fromRGB(255, 255, 255) })
 Info:Dropdown({ Name = "health side", Flag = "ch_hbside", Items = { "left", "right", "top", "bottom" }, Default = "left" })
@@ -155,8 +155,10 @@ do
     local BoxStroke = Instance.new("UIStroke", BoxFrame)
     BoxStroke.Thickness = 1
 
-    local HbBack = overlay("Frame", { BackgroundColor3 = Color3.fromRGB(10, 10, 10), BorderSizePixel = 0, ZIndex = 9,
+    local HbBack = overlay("Frame", { BackgroundColor3 = Color3.fromRGB(8, 8, 8), BorderSizePixel = 0, ZIndex = 9,
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -34, 0.52, 0), Size = UDim2.fromOffset(3, 90) })
+    local HbStroke = Instance.new("UIStroke", HbBack)
+    HbStroke.Color = Color3.fromRGB(42, 42, 42); HbStroke.Thickness = 1
     local HbFill = Instance.new("Frame", HbBack)
     HbFill.BackgroundColor3 = Color3.fromRGB(80, 255, 80); HbFill.BorderSizePixel = 0
     HbFill.AnchorPoint = Vector2.new(0.5, 1); HbFill.Position = UDim2.fromScale(0.5, 1); HbFill.Size = UDim2.fromScale(1, 1)
@@ -308,7 +310,11 @@ do
         if RigHum then
             local pct = math.clamp(RigHum.Health / math.max(1, RigHum.MaxHealth), 0, 1)
             HbFill.Size = UDim2.fromScale(1, pct)
-            HbFill.BackgroundColor3 = F["ch_hbshader"] and Color3.fromRGB(255,255,255):Lerp(Color3.fromRGB(255,0,0), 1-pct) or flagColor("ch_hbcolor", Color3.fromRGB(80,255,80))
+            if F["ch_hbshader"] == true then
+                HbFill.BackgroundColor3 = Color3.fromRGB(255, 60, 60):Lerp(Color3.fromRGB(90, 230, 90), pct)
+            else
+                HbFill.BackgroundColor3 = flagColor("ch_hbcolor", Color3.fromRGB(90, 230, 90))
+            end
             HbNum.Text = tostring(math.floor(RigHum.Health + 0.5))
             HbNum.TextColor3 = flagColor("ch_hncolor", Color3.fromRGB(255,255,255))
         end
