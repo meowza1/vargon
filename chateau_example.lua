@@ -160,12 +160,12 @@ do
     local HbFill = Instance.new("Frame", HbBack)
     HbFill.BackgroundColor3 = Color3.fromRGB(80, 255, 80); HbFill.BorderSizePixel = 0
     HbFill.AnchorPoint = Vector2.new(0.5, 1); HbFill.Position = UDim2.fromScale(0.5, 1); HbFill.Size = UDim2.fromScale(1, 1)
-    local HbNum = overlay("TextLabel", { BackgroundTransparency = 1, FontFace = Library.Font, TextSize = 10,
+    local HbNum = overlay("TextLabel", { BackgroundTransparency = 1, ZIndex = 10, FontFace = Library.Font, TextSize = 10,
         TextColor3 = Color3.fromRGB(255, 255, 255), Text = "100",
         AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -34, 0.52, 0), Size = UDim2.fromOffset(40, 12) })
 
     local SkelHolder = Instance.new("Frame", Vp)
-    SkelHolder.BackgroundTransparency = 1; SkelHolder.Size = UDim2.fromScale(1, 1)
+    SkelHolder.BackgroundTransparency = 1; SkelHolder.Size = UDim2.fromScale(1, 1); SkelHolder.ZIndex = 8
 
     local Rig, RigHum, Highlight, EmoteTrack
     local function flagColor(name, fallback)
@@ -230,6 +230,16 @@ do
         end
     end
 
+    local function project(worldPos)
+        local sp = Cam:WorldToViewportPoint(worldPos)
+        if sp.Z <= 0 then return nil end
+        local cw, ch = Cam.ViewportSize.X, Cam.ViewportSize.Y
+        local vx, vy = Vp.AbsoluteSize.X, Vp.AbsoluteSize.Y
+        if cw > 0 and ch > 0 and vx > 0 and vy > 0 and (math.abs(cw - vx) > 1 or math.abs(ch - vy) > 1) then
+            return Vector2.new(sp.X / cw * vx, sp.Y / ch * vy)
+        end
+        return Vector2.new(sp.X, sp.Y)
+    end
     local BONES = { {"Head","UpperTorso"}, {"UpperTorso","LowerTorso"}, {"UpperTorso","LeftUpperArm"},
         {"LeftUpperArm","LeftLowerArm"}, {"LeftLowerArm","LeftHand"}, {"UpperTorso","RightUpperArm"},
         {"RightUpperArm","RightLowerArm"}, {"RightLowerArm","RightHand"}, {"LowerTorso","LeftUpperLeg"},
@@ -266,8 +276,8 @@ do
                 local minX, minY, maxX, maxY, valid = math.huge, math.huge, -math.huge, -math.huge, true
                 for xi = -1, 1, 2 do for yi = -1, 1, 2 do for zi = -1, 1, 2 do
                     local corner = cf * Vector3.new(size.X/2*xi, size.Y/2*yi, size.Z/2*zi)
-                    local sp = Cam:WorldToViewportPoint(corner)
-                    if sp.Z <= 0 then valid = false break end
+                    local sp = project(corner)
+                    if not sp then valid = false break end
                     minX, maxX = math.min(minX, sp.X), math.max(maxX, sp.X)
                     minY, maxY = math.min(minY, sp.Y), math.max(maxY, sp.Y)
                 end end end
@@ -329,10 +339,9 @@ do
             for _, pair in ipairs(BONES) do
                 local a, b = Rig:FindFirstChild(pair[1], true), Rig:FindFirstChild(pair[2], true)
                 if a and b then
-                    local pa = Cam:WorldToViewportPoint(a.Position)
-                    local pb = Cam:WorldToViewportPoint(b.Position)
-                    if pa.Z > 0 and pb.Z > 0 then
-                        segLine(Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y), col)
+                    local pa, pb = project(a.Position), project(b.Position)
+                    if pa and pb then
+                        segLine(pa, pb, col)
                     end
                 end
             end
