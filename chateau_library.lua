@@ -323,7 +323,8 @@ function Library:KeybindList(params)
     local frame = new("Frame", { Parent = Holder, Position = UDim2.fromOffset(10, 60),
         Size = UDim2.fromOffset(170, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 40 })
     themed(function() frame.BackgroundColor3 = Theme.Window end)
-    stroke(frame, "Border", 1)
+    local _klStroke = stroke(frame, "Border", 1)
+    _klStroke.ZIndex = 44
     local title = new("TextButton", { Parent = frame, Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, ZIndex = 41, Text = "" })
     pad(title, 6, 0, 6, 0)
     local tl = new("TextLabel", { Parent = title, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
@@ -339,16 +340,30 @@ function Library:KeybindList(params)
     function kl:Refresh()
         for _, c in ipairs(body:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
         for _, e in ipairs(kl.Entries) do
-            local row = new("Frame", { Parent = body, Size = UDim2.new(1, 0, 0, 13), BackgroundTransparency = 1, LayoutOrder = nextOrder() })
-            local n = new("TextLabel", { Parent = row, Size = UDim2.new(0.65, 0, 1, 0), BackgroundTransparency = 1,
+            local row = new("Frame", { Parent = body, Size = UDim2.new(1, 0, 0, 13), BackgroundTransparency = 1, LayoutOrder = nextOrder(), ZIndex = 42 })
+            local n = new("TextLabel", { Parent = row, Size = UDim2.new(0.65, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 43,
                 TextColor3 = Theme.Text,
                 TextXAlignment = Enum.TextXAlignment.Left, Text = e.Name })
             themed(function() n.TextColor3 = Theme.Text end)
             local k = new("TextLabel", { Parent = row, Position = UDim2.new(0.65, 0, 0, 0), Size = UDim2.new(0.35, 0, 1, 0),
-                BackgroundTransparency = 1, TextColor3 = Theme["Dim Text"], TextXAlignment = Enum.TextXAlignment.Right, Text = "[" .. (e.GetKey() or "None") .. "]" })
+                BackgroundTransparency = 1, ZIndex = 43, TextColor3 = Theme["Dim Text"], TextXAlignment = Enum.TextXAlignment.Right, Text = "[" .. (e.GetKey() or "None") .. "]" })
             themed(function() k.TextColor3 = Theme["Dim Text"] end)
         end
     end
+    local function fitToScreen()
+        local screen, inset = Library:GetScreenSize()
+        local maxH = math.max(60, screen.Y - inset.Y - 24)
+        if frame.AbsoluteSize.Y > maxH then
+            -- stretch to fit binds until the screen edge, then clip the overflow
+            frame.AutomaticSize = Enum.AutomaticSize.None
+            frame.Size = UDim2.fromOffset(170, maxH)
+            body.AutomaticSize = Enum.AutomaticSize.None
+            body.ClipsDescendants = true
+            body.Size = UDim2.new(1, 0, 1, -18)
+        end
+    end
+    local _refresh = kl.Refresh
+    function kl:Refresh() _refresh(self); task.defer(fitToScreen) end
     function kl:Add(entry) table.insert(kl.Entries, entry); kl:Refresh() end
     function kl:SetVisibility(v) frame.Visible = v and true or false end
     Library.KeyList = kl
@@ -358,11 +373,13 @@ end
 
 --#region shared popup placement
 local function placePopup(popup, anchor, height)
-    local screen, inset = Library:GetScreenSize()
+    local cam = workspace.CurrentCamera
+    local vp = (cam and cam.ViewportSize) or Vector2.new(800, 600)
     local aPos, aSize = anchor.AbsolutePosition, anchor.AbsoluteSize
-    local x = math.clamp(aPos.X, inset.X, math.max(inset.X, screen.X - popup.Size.X.Offset - 4))
+    local w = popup.Size.X.Offset > 0 and popup.Size.X.Offset or popup.AbsoluteSize.X
+    local x = math.clamp(aPos.X, 4, math.max(4, vp.X - w - 4))
     local y = aPos.Y + aSize.Y + 3
-    if y + height > screen.Y - 4 then y = math.max(inset.Y + 4, aPos.Y - height - 3) end
+    y = math.clamp(y, 4, math.max(4, vp.Y - height - 4))
     popup.Position = UDim2.fromOffset(x, y)
 end
 
@@ -718,7 +735,7 @@ function Library:Dropdown(params)
         popup.Visible = d.IsOpen
         if d.IsOpen then
             popup.Size = UDim2.fromOffset(math.max(box.AbsoluteSize.X, 120), popup.Size.Y.Offset)
-            placePopup(popup, box, popup.AbsoluteSize.Y > 0 and popup.AbsoluteSize.Y or 120)
+            placePopup(popup, box, #d.Options * 18 + 10)
         end
     end
     for _, v in ipairs(d.Options) do d:Add(v) end
